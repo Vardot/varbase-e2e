@@ -271,14 +271,20 @@ When I click the "Premium" radio
 
 ## 12. Then the "Save changes" button should be visible
 
-Assert a role-addressed element is visible (auto-retry).
+Assert a role-addressed element is visible, or not (auto-retry).
+
+The name is the element's accessible name, matched whole (letter case and
+all): `the "Next" link` is not passed by a "Next steps" link. The positive
+form passes when any element of that role and name is visible, so a hidden
+copy (a collapsed menu's) does not fail it; the `not` form passes when none
+is visible, missing ones included. Waits 5 seconds, or the time given.
 
 **Keyword**: `Then`
 
 **Pattern**
 
 ```js
-/^the "([^"]*)" (button|link|tab|menuitem|checkbox|radio|option) should be visible(?: within (\d+) seconds?)?$/
+/^the "([^"]*)" (button|link|tab|menuitem|checkbox|radio|option) should (not )?be visible(?: within (\d+) seconds?)?$/
 ```
 
 **Examples**
@@ -289,4 +295,7 @@ Then the "Profile" link should be visible within 5 seconds
 And the "Privacy" tab should be visible
 Then the "I agree" checkbox should be visible
 Then the "Premium" radio should be visible
+Then the "Next" link should not be visible
+And the "Delete" button should not be visible within 3 seconds
+Then the "Billing" tab should not be visible
 ```

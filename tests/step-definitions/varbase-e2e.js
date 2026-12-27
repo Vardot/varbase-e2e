@@ -166,6 +166,31 @@ async function pollPage(page, probe, arg, timeout, interval) {
 }
 
 /**
+ * Read a value until it passes a check or the time is spent, and return the
+ * last value read either way, for a step that reports a miss with its own
+ * message. The first read passes at once, so a page that is ready costs
+ * nothing. A read that throws (the page is between two documents) counts as
+ * "not yet"; when no read succeeded, the result is undefined.
+ *
+ * @param {function(): *} read        - Reads the value; may be async.
+ * @param {function(*): boolean} test - True when the value is the one waited for.
+ * @param {number} timeout            - How long to keep reading, in ms.
+ * @returns {Promise<*>} The value that passed, else the last value read.
+ */
+async function readUntil(read, test, timeout) {
+  const deadline = Date.now() + timeout;
+  let last;
+  for (;;) {
+    try {
+      last = await read();
+      if (test(last)) return last;
+    } catch { /* not yet */ }
+    if (Date.now() >= deadline) return last;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/**
  * Wait for the page to reach an "edge" of activity — DOM ready, network
  * idle, no pending AJAX or timers, and no DOM mutations for ≥250 ms.
  *
@@ -1104,6 +1129,7 @@ module.exports = {
   setRedaction,
   smartSettle,
   pollPage,
+  readUntil,
   pageClockOffset,
   waitForPageLoad,
   getModalSelector,

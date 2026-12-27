@@ -4,7 +4,7 @@ All step definitions ship in `tests/step-definitions/*.steps.js`. Cucumber-js lo
 
 This is a topical reference — the fast lookup when you know roughly what you want.
 
-For the **full catalogue**, with every step's pattern and at least five valid Gherkin examples each, see [`steps/`](steps/README.md): 516 steps across 45 category pages, generated from the step definitions themselves. The Drupal and Varbase packs are documented there and not repeated below.
+For the **full catalogue**, with every step's pattern and at least five valid Gherkin examples each, see [`steps/`](steps/README.md): 526 steps across 45 category pages, generated from the step definitions themselves. The Drupal and Varbase packs are documented there and not repeated below.
 
 ## Navigation
 
@@ -379,6 +379,7 @@ This index lists every public step grouped by source file, with one Gherkin exam
 - *^(?:the JSON response should have|the API response should have|the JSON property) "([^"]*)" (?:equal to|should be) (.+)$*  ·  Example: `Then the JSON response should have "name" equal to "John Doe"`
 - *^(?:the JSON response should have property|the API response should contain property) "([^"]*)"$*  ·  Example: `Then the JSON response should have property "id"`
 - *^(?:the JSON response should not have property|the API response should not contain property) "([^"]*)"$*  ·  Example: `Then the JSON response should not have property "password"`
+- *^the JSON property "([^"]*)" should (not )?have a value$*  ·  Example: `Then the JSON property "description" should have a value`
 - *^(?:the response should be valid JSON|the API response should be valid JSON)$*  ·  Example: `Then the response should be valid JSON`
 - *^(?:the response header|the header) "([^"]*)" should (be|contain) "([^"]*)"$*  ·  Example: `Then the response header "Content-Type" should be "application/json; charset=utf-8"`
 - *^print API response$*  ·  Example: `Then print API response`

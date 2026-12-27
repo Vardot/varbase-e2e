@@ -309,7 +309,7 @@ Some pairs look similar but cover different domains. NEVER merge:
 
 ## 5. File organisation
 
-516 built-in steps across 45 step files. Cucumber auto-loads every
+526 built-in steps across 45 step files. Cucumber auto-loads every
 `*.steps.js` in `tests/step-definitions/`.
 
 ```
@@ -318,7 +318,7 @@ tests/step-definitions/
 ├── drupal-helpers.js          # Shared helpers + Before hooks for the drupal-*/varbase step packs. Not a steps file.
 ├── a11y.steps.js           (30)  # axe-core WCAG audits + POUR hygiene probes (axe loaded lazily)
 ├── action.steps.js          (7)  # press / click / follow / attach file (actOrExplain lives here)
-├── api.steps.js            (24)  # REST long form — base URL, headers, query, body, JSON Pointer
+├── api.steps.js            (25)  # REST long form — base URL, headers, query, body, JSON Pointer
 ├── assertion.steps.js      (17)  # see / not see, in row, in element, page title, response, HTTP status, count
 ├── auth.steps.js            (3)  # storageState save / restore / clear
 ├── clock.steps.js           (7)  # page.clock — install / advance / pause / set
@@ -345,7 +345,7 @@ tests/step-definitions/
 ├── screenshot.steps.js      (6)  # manual + auto-on-failure + per-step capture
 ├── scroll.steps.js         (12)  # ALL scroll phrasings (page + scoped element)
 ├── selectors.steps.js      (24)  # named CSS / XPath registry + position + human-language steps
-├── storage.steps.js         (9)  # local storage + session storage
+├── storage.steps.js        (15)  # local storage + session storage
 ├── table.steps.js           (8)  # data-table row / column assertions
 ├── video.steps.js           (4)  # start / stop / save webm recording
 ├── wait.steps.js           (21)  # ALL wait phrasings (BBR — see §6)

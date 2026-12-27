@@ -113,6 +113,9 @@ jobs:
       - name: Check that a project can set a header of the API steps' requests
         run: npm run test:api-set-header
 
+      - name: Check that secrets stay out of the output and the reports
+        run: npm run test:redaction
+
       - name: Start virtual server
         run: npm start &
 

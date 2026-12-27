@@ -147,7 +147,10 @@ Everything shared lives here; every `*.steps.js` does
   the modal probes (`getModalSelector`, `getModalLocator`,
   `waitForModalState`, `findVisibleModal`, `isAnyModalVisible`), the date
   helpers (`resolveRelativeDate`, `parseRelativeOffset`,
-  `formatRelativeDate`), and the error builders (`friendly`, `humanize`).
+  `formatRelativeDate`), `readUntil` (read a value until it passes or the
+  time is spent), `oneVisible` (the visible one of the fields a label
+  names), `redactSecrets` (hide secrets in a text to print), and the error
+  builders (`friendly`, `humanize`; `friendly` hides secrets itself).
 * **Two process-level side effects**: a stdout/stderr filter that strips
   noisy `✔ Before # …` hook lines from cucumber's failure dump, and in a
   dry run (`--dry-run`, `-d`) the pretty formatter's `- skipped` line for
@@ -362,7 +365,7 @@ tests/step-definitions/
 ├── varbase.steps.js        (12)  # Varbase: users, tour, theme settings, sticky header, a11y checker, warm-up
 └── yaml.steps.js           (38)  # multi-doc, types, numerics, JSON Schema, diff
 
-tests/features/                 # 77 .feature files
+tests/features/                 # 133 .feature files
 tests/selectors/                # 26 JSON presets + _canonical-keys.json
 tests/assets/                   # upload fixtures (pdf, png)
 examples/                       # static HTML fixtures served by `npm start`

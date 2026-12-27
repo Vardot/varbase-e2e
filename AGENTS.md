@@ -119,8 +119,9 @@ helpers (`smartSettle`, `waitForPageLoad`, `buildSelector`, `gotoUrl`,
 `fillField`, `getLocatorText`, `pad`, the modal probes
 `getModalSelector` / `getModalLocator` / `waitForModalState` /
 `findVisibleModal` / `isAnyModalVisible`, the date helpers
-`resolveRelativeDate` / `parseRelativeOffset` / `formatRelativeDate`, and
-the error builders `friendly` / `humanize`). It also owns two
+`resolveRelativeDate` / `parseRelativeOffset` / `formatRelativeDate`,
+`readUntil` (read a value until it passes), `oneVisible` (the visible one of
+the fields a label names), and the error builders `friendly` / `humanize`). It also owns two
 process-level side effects: the stdout hook-line filter and the auto HTML
 report on exit.
 

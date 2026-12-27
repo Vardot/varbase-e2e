@@ -23,7 +23,7 @@ Cucumber-js loads every `*.steps.js` in that directory automatically — you nev
 
 ## 1. Given I am a logged in user with the "webmaster" user
 
-Authenticate a Varbase user defined in cucumber.js worldParameters.users.
+Authenticate a Varbase user defined in cucumber.js worldParameters.users. The step fails when the site does not log the user in: a wrong password, a blocked user or a user that does not exist.
 
 **Keyword**: `Given`
 

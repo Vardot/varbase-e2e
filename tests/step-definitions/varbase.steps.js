@@ -13,11 +13,45 @@
 
 const { Given, When, Then } = require('@cucumber/cucumber');
 const assert = require('assert');
-const { smartSettle, friendly } = require('./varbase-e2e');
+const { smartSettle, friendly, failure } = require('./varbase-e2e');
 const { budget, defaultThemeSettingsPath } = require('./drupal-helpers');
+
+// How long the log-in form may stay after it was submitted.
+const LOGIN_LIMIT = 10000;
+
+/**
+ * Wait for the log-in form to go, which is how the site says the user is
+ * logged in. Stops as soon as the site shows the form again with a message.
+ *
+ * @param {import('playwright').Page} page
+ * @param {string} user      - Name of the user in worldParameters.users.
+ * @param {string} loginName - Name typed in the form.
+ */
+async function assertLoggedIn(page, user, loginName) {
+  const read = (untilDecided) => {
+    if (document.readyState === 'loading') return false;
+    const form = document.querySelector('#user-login-form, form.user-login-form, input[name="form_id"][value="user_login_form"]');
+    if (!form) return { loggedIn: true };
+    const said = Array.from(document.querySelectorAll('.messages--error, .messages.error, .alert-danger, .form-item--error-message'))
+      .map((element) => (element.innerText || '').replace(/\s+/g, ' ').trim())
+      .find(Boolean);
+    if (untilDecided && (window.__varbaseE2eLoginSubmitted || !said)) return false;
+    return { loggedIn: false, said };
+  };
+  const outcome = await page.waitForFunction(read, true, { timeout: LOGIN_LIMIT })
+    .then((handle) => handle.jsonValue())
+    .catch(() => page.evaluate(read, false).catch(() => null));
+  if (outcome && outcome.loggedIn) return;
+  throw failure(page, `The user "${user}" could not log in as "${loginName}".`, {
+    found: outcome && outcome.said ? `the log-in form, with "${outcome.said}"` : 'the log-in form is still on the page',
+    hint: 'Check that this user exists and is active on the site, and that its username and password in worldParameters.users are right.',
+  });
+}
 
 /**
  * Authenticate a Varbase user defined in cucumber.js worldParameters.users.
+ * The step fails when the site does not log the user in: a wrong password, a
+ * blocked user or a user that does not exist.
  *
  * Example #1: Given I am a logged in user with the "webmaster" user
  * Example #2: Given I am a logged in user with the "Content admin" user
@@ -51,12 +85,15 @@ Given(/^I am a logged in user with( the)*( username)* "([^"]*)?"( user)*$/, asyn
   await Promise.all([
     this.page.waitForNavigation({ waitUntil: 'domcontentloaded' }).catch(() => {}),
     this.page.evaluate(() => {
+      // Tells the form that was submitted from the one a refused login shows.
+      window.__varbaseE2eLoginSubmitted = true;
       const submit = document.querySelector('#edit-submit');
       if (submit) { submit.click(); return; }
       const form = document.querySelector('#user-login-form') || document.forms[0];
       if (form) form.submit();
     }),
   ]);
+  await assertLoggedIn(this.page, username, loginName);
   // Smart-settle the post-login page so the next step sees a stable page.
   await smartSettle(this.page, (this.minWaitTime && this.minWaitTime.page) || 8000);
 });

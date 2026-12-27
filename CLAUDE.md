@@ -53,6 +53,7 @@ suite — nearly every bundled feature loads a static fixture from `examples/`.
 | `npm run test:context` | A step that replaces the browser context (restore an auth state, start / stop a video) keeps the viewport, the smart waits, the cookies, JavaScript-error capture and the request log. |
 | `npm run test:breakpoints` | The `@mobile` / `@desktop` tags, `set the viewport to the "…" breakpoint` and `viewing the site on a … screen` read one breakpoint registry (config, `VARBASE_E2E_SELECTORS_BREAKPOINTS`, `default: true`). |
 | `npm run test:timers` | The settle waits for the timers due within its budget and only those: a one-hour `setTimeout` holds no step, a 300 ms and a 2 s one are waited for, an interval never holds a step; run with Node's clock as it is and an hour either way from the page's. |
+| `npm run test:same-origin` | The browser keeps the same-origin policy: a form posted to its own site carries the page's `Origin` (no `--disable-web-security`), and a frame from another origin is reached. |
 | `npm run generate-reports` | HTML (+ optional PDF) report from `tests/reports/cucumber_report.json`. |
 
 Targeting a subset:

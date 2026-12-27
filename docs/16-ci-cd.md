@@ -48,12 +48,13 @@ Single job `build` on `ubuntu-latest`, 45-minute limit:
 15. `npm run test:settle-verbs` — runs a project's own steps whose words carry a page-changing verb (add, log out, enter, open, delete, save) and checks that the settle after each one waited for the page; `wait for ajax to finish` in lower case is a step (it serves its own page).
 16. `npm run test:login` — logs in on a small site and checks that `I am a logged in user with …` passes only when the site logged the user in, and that a refused login fails with what the site said, without the password (it serves its own page).
 17. `npm run test:timers` — checks that the settle waits for the `setTimeout` timers due within its budget and only those: a page with a one-hour timer settles as soon as it is quiet, a 300 ms timer and one of 2 seconds that change the page are waited for, and neither a 60 s interval nor a 1 s ticker holds a step; the scenarios run three times, with Node's clock as it is, an hour ahead of the page's and an hour behind it (it serves its own pages).
-18. `npm start &` — backgrounds the fixture server.
-19. Waits until the server answers on port 8080 (30 seconds at most).
-20. `npm run test:must-fail` — runs the scenarios of `tests/must-fail/`, which must fail, and checks that each fails at its last step with the message it announces, the address of the page and a hint.
-21. `npm test`.
-22. `npm run test:scaffold` — scaffolds a new project, runs its first `npm test` and one feature named on the command line (see the notes below).
-23. `actions/upload-artifact@v7` — uploads the report, screenshots and videos, on success and on failure.
+18. `npm run test:same-origin` — a page posts a form to its own site with `fetch`, and the site answers only a POST that carries the page's `Origin`, as a check against cross-site forms does; a second scenario fills in a field of a frame from another origin (it serves its own pages, on two ports).
+19. `npm start &` — backgrounds the fixture server.
+20. Waits until the server answers on port 8080 (30 seconds at most).
+21. `npm run test:must-fail` — runs the scenarios of `tests/must-fail/`, which must fail, and checks that each fails at its last step with the message it announces, the address of the page and a hint.
+22. `npm test`.
+23. `npm run test:scaffold` — scaffolds a new project, runs its first `npm test` and one feature named on the command line (see the notes below).
+24. `actions/upload-artifact@v7` — uploads the report, screenshots and videos, on success and on failure.
 
 `FORCE_COLOR=1` is set on the job so cucumber-js v10 emits ANSI colours.
 

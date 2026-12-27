@@ -104,6 +104,9 @@ jobs:
       - name: Check that the settle waits for the timers due within its budget
         run: npm run test:timers
 
+      - name: Check that a form posted to its own site carries the page's Origin
+        run: npm run test:same-origin
+
       - name: Start virtual server
         run: npm start &
 

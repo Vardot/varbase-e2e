@@ -39,11 +39,11 @@ For the **full catalogue**, with every step's pattern and at least five valid Gh
 
 | Step | Notes |
 | --- | --- |
-| `When I fill in "Label" with "value"` | Resolves by label / placeholder / name. `with ""` empties the field, in every fill form. A hidden, disabled or read-only field fails after 30 s, saying which |
+| `When I fill in "Label" with "value"` | Resolves by label / placeholder / name. A label that names several fields takes the one that is visible (the others are copies in closed dialogs); two visible ones are an ambiguity it reports. `with ""` empties the field, in every fill form. A hidden, disabled or read-only field fails after 30 s, saying which |
 | `When I fill in "value" for "Label"` | Reverse phrasing |
 | `When I fill in "value" for "selector" by attr` | By attribute |
 | `When I fill in the following:` (table) | Bulk fill |
-| `When I select "Option" from "Label"` | `<select>` by the exact text of its label, its name, its id, or a CSS selector (`#`, `.`, `[`); the option by its text or value |
+| `When I select "Option" from "Label"` | `<select>` by the exact text of its label, its name, its id, or a CSS selector (`#`, `.`, `[`); the option by its text or value. Of several lists with one label, the one visible |
 | `When I additionally select "Option" from "Label"` | Multi-select |
 | `When I check the checkbox "#agree"` | By CSS selector, label, name, id or value |
 | `When I uncheck the checkbox "#agree"` | By CSS selector, label, name, id or value |

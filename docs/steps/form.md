@@ -25,7 +25,10 @@ Cucumber-js loads every `*.steps.js` in that directory automatically — you nev
 ## 1. When I fill in "Username" with "John Smith"
 
 Fill an input field located by its label, placeholder, or name.
-An empty value ("") empties the field.
+An empty value ("") empties the field. A label that names several fields,
+one of them visible (the others copies in the page's closed dialogs), fills
+the visible one; two visible fields under one label are an ambiguity, and
+the step says so.
 
 **Keyword**: `When`
 
@@ -293,7 +296,8 @@ Confirm the select stays multi-valued after adds:
 
 ## 11. When I check "Remember me"
 
-Checks the specified checkbox by label, id, class, or name.
+Checks the specified checkbox by label, id, class, or name. A label that
+names several checkboxes, one of them visible, takes the visible one.
 
 **Keyword**: `When`
 
@@ -314,7 +318,8 @@ And we check ".terms-and-conditions"
 
 ## 12. When I uncheck "Remember me"
 
-Unchecks the specified checkbox by label, id, class, or name.
+Unchecks the specified checkbox by label, id, class, or name. A label that
+names several checkboxes, one of them visible, takes the visible one.
 
 **Keyword**: `When`
 
@@ -335,7 +340,8 @@ And we uncheck ".terms-and-conditions"
 
 ## 13. When I select radio button "Male"
 
-Selects a radio button by label, value, id, or class.
+Selects a radio button by label, value, id, or class. A label that names
+several radio buttons, one of them visible, takes the visible one.
 
 **Keyword**: `When`
 

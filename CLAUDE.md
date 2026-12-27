@@ -55,6 +55,7 @@ suite — nearly every bundled feature loads a static fixture from `examples/`.
 | `npm run test:timers` | The settle waits for the timers due within its budget and only those: a one-hour `setTimeout` holds no step, a 300 ms and a 2 s one are waited for, an interval never holds a step; run with Node's clock as it is and an hour either way from the page's. |
 | `npm run test:same-origin` | The browser keeps the same-origin policy: a form posted to its own site carries the page's `Origin` (no `--disable-web-security`), and a frame from another origin is reached. |
 | `npm run test:js-error-addresses` | The JavaScript-error capture keeps the address of each console message: `ignore` and the pattern step can name one resource, the report prints the address, a pattern on the text matches as before. |
+| `npm run test:api-set-header` | `api.setHeader(name, value)` of `api.steps.js`: a project's own step sets a header of the API steps' requests, one per name in any letter case, gone in the next scenario. |
 | `npm run generate-reports` | HTML (+ optional PDF) report from `tests/reports/cucumber_report.json`. |
 
 Targeting a subset:

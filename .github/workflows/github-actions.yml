@@ -110,6 +110,9 @@ jobs:
       - name: Check that the error capture keeps each console message's address
         run: npm run test:js-error-addresses
 
+      - name: Check that a project can set a header of the API steps' requests
+        run: npm run test:api-set-header
+
       - name: Start virtual server
         run: npm start &
 

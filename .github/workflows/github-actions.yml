@@ -101,6 +101,9 @@ jobs:
       - name: Check that the login step fails when the site refuses the login
         run: npm run test:login
 
+      - name: Check that the settle waits for the timers due within its budget
+        run: npm run test:timers
+
       - name: Start virtual server
         run: npm start &
 

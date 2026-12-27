@@ -52,6 +52,7 @@ suite — nearly every bundled feature loads a static fixture from `examples/`.
 | `npm run test:video` | The video files of the `on`, `on-failure` and `off` modes: final names in lower case, no temporary file left, the printed path is the saved one, reserved names kept, stopped recordings named by the pattern. |
 | `npm run test:context` | A step that replaces the browser context (restore an auth state, start / stop a video) keeps the viewport, the smart waits, the cookies, JavaScript-error capture and the request log. |
 | `npm run test:breakpoints` | The `@mobile` / `@desktop` tags, `set the viewport to the "…" breakpoint` and `viewing the site on a … screen` read one breakpoint registry (config, `VARBASE_E2E_SELECTORS_BREAKPOINTS`, `default: true`). |
+| `npm run test:timers` | The settle waits for the timers due within its budget and only those: a one-hour `setTimeout` holds no step, a 300 ms and a 2 s one are waited for, an interval never holds a step; run with Node's clock as it is and an hour either way from the page's. |
 | `npm run generate-reports` | HTML (+ optional PDF) report from `tests/reports/cucumber_report.json`. |
 
 Targeting a subset:
@@ -378,7 +379,7 @@ Static `sleep` is forbidden in step bodies. Every wait step uses
 2. `DOMContentLoaded` fired
 3. Playwright `networkidle`
 4. `window.__varbaseE2eAjaxCount === 0` (custom fetch / XHR counter)
-5. `window.__varbaseE2ePendingTimers === 0` (custom `setTimeout` counter)
+5. `window.__varbaseE2eTimersDueBy(end of the budget) === 0` (custom `setTimeout` counter; a timer due later is not waited for)
 6. `Date.now() - window.__varbaseE2eLastMutation >= 250 ms` (DOM-quiet)
 
 Conditions 4/5/6 are evaluated atomically in one `waitForFunction`, so a

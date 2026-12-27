@@ -88,6 +88,13 @@ And we should see text matching "\d{4}"
 
 Assert text is or is not visible inside a table row identified by text.
 
+Reads the visible text of the visible rows that hold the row's text, and
+waits up to 5 seconds, as `I should see` does: a table that loads after the
+page is waited for. The `not` form fails when no row holds the row's text,
+so an empty or still-loading table does not pass it; it waits for the text
+to go from the row. The operations of a closed Drupal drop button (Edit,
+Translate, Delete) are read with the row that offers them.
+
 **Keyword**: `Then`
 
 **Pattern**

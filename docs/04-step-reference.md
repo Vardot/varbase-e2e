@@ -33,6 +33,7 @@ For the **full catalogue**, with every step's pattern and at least five valid Gh
 | `When I click "Text"` | Finds link/button by visible text |
 | `When I click "value" by attr` | Finds by id/class/name/aria/data-test |
 | `When I click "Text" in the "Row" row` | Click inside a table row |
+| `Then I should (not) see "Text" in the "Row" row` | Waits up to 5 s for a visible row that holds "Row" and reads its visible text (hidden parts left out but the operations of a closed drop button, the source text kept); the `not` form fails when no row holds "Row" |
 | `When I press "Submit" button` | Native form submit / role=button |
 
 ## Form fields

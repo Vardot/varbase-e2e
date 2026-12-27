@@ -107,6 +107,9 @@ jobs:
       - name: Check that a form posted to its own site carries the page's Origin
         run: npm run test:same-origin
 
+      - name: Check that the error capture keeps each console message's address
+        run: npm run test:js-error-addresses
+
       - name: Start virtual server
         run: npm start &
 

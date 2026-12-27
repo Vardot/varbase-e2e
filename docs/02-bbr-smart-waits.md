@@ -9,7 +9,7 @@ Varbase E2E installs a small init script in every browser context. It exposes fo
 | Signal | Counter / time | Source |
 | --- | --- | --- |
 | Fetch / XHR in flight | `window.__varbaseE2eAjaxCount` | wraps `window.fetch` and `XMLHttpRequest.send` |
-| Pending `setTimeout` | `window.__varbaseE2ePendingTimers` | wraps `window.setTimeout` / `clearTimeout` |
+| Pending `setTimeout` | `window.__varbaseE2ePendingTimers` (all), `window.__varbaseE2eTimersDueBy(time)` (those due by then) | wraps `window.setTimeout` / `clearTimeout`, keeping when each is due |
 | Last DOM mutation | `window.__varbaseE2eLastMutation` | `MutationObserver` on `<html>` |
 | Network idle | (Playwright internal) | `page.waitForLoadState('networkidle')` |
 
@@ -17,17 +17,24 @@ Varbase E2E installs a small init script in every browser context. It exposes fo
 
 ```
 __varbaseE2eAjaxCount === 0
-  && __varbaseE2ePendingTimers === 0
+  && __varbaseE2eTimersDueBy(end of the budget) === 0
   && (Date.now() - __varbaseE2eLastMutation) >= 250 ms
 ```
 
 …or when `budget` elapses, whichever comes first.
 
+Only the timers due before the budget ends count. A timer due later is no work a step should wait for:
+an app's update check (SvelteKit 3 polls `/_app/version.json` from a one-hour `setTimeout`), a session
+timeout, an analytics heartbeat. Counted, it held every step on such a page for its whole budget. The page
+keeps each timer's due time by its own clock, so the end of the budget is moved into the page's time: a
+browser on another machine (a remote endpoint) may keep another time than Node, and the wait reads the
+offset once.
+
 The probe is polled from Node (`page.evaluate` in a loop), never from a timer
 inside the page. A poll that ran on the page's own `setTimeout` would be counted
 in `__varbaseE2ePendingTimers` like any other timer, so the wait would see its own
 next poll and never find the page quiet. `When I wait until pending timers settle`
-reads the count the same way.
+reads the timers the same way, those due within its 10 seconds.
 
 ### How the budget is shared
 
@@ -108,4 +115,4 @@ You generally don't. A few legitimate cases:
 
 - **Real animation** with a known duration (`wait 3 seconds` is fine — smart wait will exit early but the budget is still honored).
 - **Polling backend** that mutates without fetch/XHR (e.g. raw WebSocket pushes). Use a targeted edge wait: `wait for the text "..." to appear`.
-- **Off-by-design UI** that runs an `setInterval` heartbeat. The pending-timer counter only tracks `setTimeout`, so heartbeats do not block `smartSettle`.
+- **Off-by-design UI** that runs an `setInterval` heartbeat. The pending-timer counter only tracks `setTimeout`, so heartbeats do not block `smartSettle`: an interval never drains, and counted it would hold every step. A `setTimeout` due after the budget does not block it either.

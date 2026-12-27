@@ -4,7 +4,7 @@
 
 Varbase E2E is a BDD-first browser-automation harness built on Playwright + Cucumber-js. Feature files in plain Gherkin; selectors that survive redesigns; smart waits that never sleep.
 
-**516 built-in steps** across **45 step files**, including the Drupal and Varbase packs. **303 example scenarios / 1,476 step executions** in the bundled suite, all green on chromium.
+**526 built-in steps** across **45 step files**, including the Drupal and Varbase packs. **634 example scenarios / 3,090 step executions** in the bundled suite, all green on chromium.
 
 The full step catalogue — one page per category, generated from the step definitions themselves — is in **[`steps/`](steps/README.md)**.
 
@@ -41,7 +41,7 @@ The full step catalogue — one page per category, generated from the step defin
 | [Install — DDEV](install-varbase-e2e/ddev-varbase-e2e.md) | DDEV-Varbase-E2E variant |
 | [Global settings](global-settings.md) | `cucumber.js` `worldParameters` reference |
 | [Step definitions](step-definitions.md) | Step-definition hub — what a step is, the rules, where the catalogue lives |
-| [Step catalogue](steps/README.md) | All 516 steps, 45 category pages under `steps/`, generated from the source |
+| [Step catalogue](steps/README.md) | All 526 steps, 45 category pages under `steps/`, generated from the source |
 | [API step definitions](api-step-definitions.md) | REST step definitions |
 | [Advanced screenshots](advanced-screenshots.md) | Per-size, full-page, named (3 sub-pages under `advanced-screenshots/`) |
 | [Advanced selectors](advanced-selectors.md) | Named selector registry, position assertions |
@@ -80,7 +80,7 @@ varbase-e2e/
 │       ├── varbase-e2e.js                          # World setup, hooks, shared helpers (smartSettle, modal, selectors, date tokens)
 │       ├── a11y.steps.js               (30)   # axe-core audits + WCAG hygiene probes
 │       ├── action.steps.js              (7)   # press / click / follow / attach
-│       ├── api.steps.js                (24)   # REST long form (base URL, headers, query, body, JSON Pointer)
+│       ├── api.steps.js                (25)   # REST long form (base URL, headers, query, body, JSON Pointer)
 │       ├── assertion.steps.js          (17)   # see / not see, in row, in element, page title, response, HTTP status, count
 │       ├── auth.steps.js                (3)   # save / restore / clear storageState
 │       ├── clock.steps.js               (7)   # install / advance / pause / set system time
@@ -106,8 +106,8 @@ varbase-e2e/
 │       ├── rest.steps.js                (5)   # REST short form
 │       ├── screenshot.steps.js          (6)   # manual + auto-on-failure + per-step capture
 │       ├── scroll.steps.js             (12)   # page + scoped element scroll
-│       ├── selectors.steps.js          (22)   # named CSS / XPath registry + 22 CMS / framework presets
-│       ├── storage.steps.js             (9)   # local / session storage
+│       ├── selectors.steps.js          (24)   # named CSS / XPath registry + 22 CMS / framework presets
+│       ├── storage.steps.js            (15)   # local / session storage
 │       ├── table.steps.js               (8)   # data-table row / column assertions
 │       ├── video.steps.js               (4)   # start / stop / save webm recording
 │       ├── wait.steps.js               (21)   # every wait phrasing — all BBR-backed

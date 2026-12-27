@@ -452,8 +452,10 @@ When(/^(?:I |we )?send a ([A-Z]+) request to "([^"]+)" with body:$/, async funct
   // Parse JSON if the body looks like JSON, otherwise send as string
   let requestData = body;
   try {
-    // Check if it's JSON by trying to parse it
-    requestData = JSON.parse(body);
+    // Check if it's JSON by trying to parse it. A JSON string ("abc") stays
+    // as written: parsed, it would lose its quotes.
+    const parsed = JSON.parse(body);
+    requestData = typeof parsed === 'string' ? body : parsed;
   } catch (error) {
     // If parsing fails, use the raw string
     requestData = body;
@@ -548,12 +550,37 @@ Then(/^(?:the )?API response code should be (\d+)$/, function (expectedCode) {
   if (!apiResponse) {
     throw friendly('No API response available. Make sure to send a request first.');
   }
-  
-  const expected = parseInt(expectedCode);
-  const actual = parseInt(apiResponse.status);
-  assert.strictEqual(actual, expected, 
-    `Expected status code ${expected}, but got ${actual}`);
+
+  const expected = parseInt(expectedCode, 10);
+  const actual = parseInt(apiResponse.status, 10);
+  if (actual === expected) return;
+  const body = responseText(apiResponse);
+  throw apiFailure(`Expected status code ${expected}, but got ${actual}.`, {
+    found: body ? `the body ${excerpt(body, 300)}` : 'an empty body',
+    hint: responseCodeHint(this, apiResponse),
+  });
 });
+
+/**
+ * The hint of a response code that is not the one expected: a request that
+ * went to another host than the launch URL's says so first (a suite copied
+ * from another environment that still sends its requests there), then what
+ * the body or the code points at.
+ */
+function responseCodeHint(world, response) {
+  const launch = world && world.parameters && world.parameters.launchUrl;
+  let sentHost = '';
+  let launchHost = '';
+  try { sentHost = new URL(response.config.url).host; } catch { /* not a whole URL */ }
+  try { launchHost = new URL(launch).host; } catch { /* no launch URL */ }
+  if (sentHost && launchHost && sentHost !== launchHost) {
+    return `the request went to ${sentHost}, not to the host of the launch URL (${launchHost}, LAUNCH_URL / worldParameters.launchUrl); check the API base URL of the scenario.`;
+  }
+  if (response.status >= 500) return 'the server failed to answer the request; its body above and the server log say why.';
+  if (response.status === 401 || response.status === 403) return 'the request was refused: check its authentication (the token, the user, the headers of the scenario).';
+  if (response.status === 404) return 'nothing answers at that path: check the path and the API base URL of the scenario.';
+  return 'check the method, the path, the headers and the body of the request; the body of the response above says what the server made of it.';
+}
 
 /**
  * Checks that the body of the last API response contains a text. Letter case
@@ -728,6 +755,8 @@ Then(/^(?:the JSON response should have|the API response should have|the JSON pr
 
 /**
  * Verify a JSON property exists, named by a dot path or a JSON Pointer.
+ * A property that is there with `null` or `""` passes: to check that it holds
+ * a value, use `the JSON property "…" should have a value`.
  *
  * Example #1: Then the JSON response should have property "id"
  * Example #2: Then the API response should contain property "user.email"
@@ -779,6 +808,56 @@ Then(/^(?:the JSON response should not have property|the API response should not
     });
   }
 });
+
+/**
+ * Verify a JSON property has a value: it is there and it is not `null`, an
+ * empty text (`""`), an empty list (`[]`) or an empty object (`{}`). `false`
+ * and `0` are values. The `not` form passes when the property is missing or
+ * has one of those empty values. The path is a dot path or a JSON Pointer, as
+ * in the other property steps.
+ *
+ * `the JSON response should have property "…"` only checks that the key is
+ * there, `null` included; this is the step that tells a PATCH that kept a
+ * field from one that emptied it.
+ *
+ * Example #1: Then the JSON property "description" should have a value
+ * Example #2: Then the JSON property "data.0.attributes.title" should have a value
+ * Example #3: And the JSON property "/user/email" should have a value
+ * Example #4: Then the JSON property "deletedAt" should not have a value
+ * Example #5: And the JSON property "errors" should not have a value
+ * Example #6: Then the JSON property "items[0].id" should have a value
+ */
+Then(/^the JSON property "([^"]*)" should (not )?have a value$/, function (propertyPath, not) {
+  if (!apiResponse) {
+    throw friendly('No API response available. Make sure to send a request first.');
+  }
+  const result = resolveJsonPath(apiResponse.data, propertyPath);
+  const empty = !result.found || isEmptyValue(result.value);
+  if (!not && empty) {
+    if (!result.found) {
+      throw apiFailure(`The JSON response has no "${propertyPath}": ${missingPart(result)}.`, { hint: PATH_HINT });
+    }
+    throw apiFailure(`The JSON property "${propertyPath}" has no value: it is ${shownValue(result.value)}.`, {
+      hint: 'null, an empty text, an empty list and an empty object count as no value; false and 0 are values.',
+    });
+  }
+  if (not && !empty) {
+    throw apiFailure(`The JSON property "${propertyPath}" has a value, but it should not.`, {
+      found: shownValue(result.value),
+      hint: 'the not form passes when the property is missing, null, an empty text, an empty list or an empty object.',
+    });
+  }
+});
+
+/**
+ * Whether a JSON value counts as no value: null, "", [] or {}.
+ */
+function isEmptyValue(value) {
+  if (value === null || value === undefined || value === '') return true;
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === 'object') return Object.keys(value).length === 0;
+  return false;
+}
 
 /**
  * Verify the response is valid JSON.
@@ -950,12 +1029,33 @@ When(/^(I |we )*save the JSON property "([^"]*)" as placeholder "([^"]*)"$/, fun
   placeHolders[placeholder] = typeof value === 'string' ? value : JSON.stringify(value);
 });
 
+/**
+ * Set a header for the requests the API steps send after it in the scenario,
+ * the way `I set the header "…" to "…"` sets one: placeholders in the value
+ * are replaced when a request is sent, and the next scenario starts without
+ * it. A header of the same name in another letter case is replaced. A value
+ * of null or undefined removes the header.
+ *
+ * For a pack's own step, as a sign-in that signs the requests of the steps
+ * that follow: api.setHeader('Authorization', `Bearer ${token}`).
+ */
+function setHeader(name, value) {
+  const key = String(name == null ? '' : name).trim();
+  if (!key) throw new Error('setHeader needs the name of a header.');
+  for (const existing of Object.keys(apiHeaders)) {
+    if (existing.toLowerCase() === key.toLowerCase()) delete apiHeaders[existing];
+  }
+  if (value === null || value === undefined) return;
+  apiHeaders[key] = String(value);
+}
+
 // The state of the API steps for a custom step: the last response and the
 // placeholders of the scenario.
 module.exports = {
   getApiResponse: () => apiResponse,
   setPlaceholder: (name, value) => { placeHolders[name] = String(value); },
   getPlaceholder: (name) => placeHolders[name],
+  setHeader,
   replacePlaceHolder,
   getNestedProperty,
 };

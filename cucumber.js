@@ -154,6 +154,14 @@ module.exports = {
         beforeScenario: false,                       // VARBASE_E2E_JS_ERROR_BEFORE
         // Report collected errors at scenario end (default true).
         afterScenario: true,                         // VARBASE_E2E_JS_ERROR_AFTER
+        // Secrets to hide in the error list, the failures and the reports,
+        // on top of the known secret query parameters (api_key, apikey,
+        // access_token, token, sig, signature, password, …) and of the
+        // Authorization values, which are always hidden. An entry is a query
+        // parameter's name ('X-Own-Token') or { path: '<pattern>' }, an
+        // address pattern whose first group is a secret path segment
+        // ({ path: '/user/reset/\\d+/\\d+/([^/?#]+)' }).
+        redact: [],
       },
     },
   },

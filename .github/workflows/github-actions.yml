@@ -101,6 +101,24 @@ jobs:
       - name: Check that the login step fails when the site refuses the login
         run: npm run test:login
 
+      - name: Check that the settle waits for the timers due within its budget
+        run: npm run test:timers
+
+      - name: Check that a form posted to its own site carries the page's Origin
+        run: npm run test:same-origin
+
+      - name: Check that the error capture keeps each console message's address
+        run: npm run test:js-error-addresses
+
+      - name: Check that a project can set a header of the API steps' requests
+        run: npm run test:api-set-header
+
+      - name: Check that secrets stay out of the output and the reports
+        run: npm run test:redaction
+
+      - name: Check that a text request body goes out as written
+        run: npm run test:api-raw-body
+
       - name: Start virtual server
         run: npm start &
 

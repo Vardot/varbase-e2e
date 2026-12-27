@@ -60,6 +60,8 @@ Then "<sel>" should have value "alice@example.com"
 
 For a text anywhere on the page, `I should see "text"` and `I should not see "text"` wait up to 5 seconds and `eventually I should see "text" within N seconds` longer. They count the text of hidden elements; `I should see` and `eventually I should see` ignore letter case and `I should not see` keeps it. `should have text` and `should contain text` match the letter case of the one element they read. See [Then I should see](step-definitions/then-i-should-see.md).
 
+`the text "A" should appear after the text "B"` (and its `in the "<selector>" element` form) waits up to 5 seconds too, for the order to show: a list that an action reorders (drag and drop, Move up, a sort) is read once it shows its new order, with no wait step before it.
+
 ## Attributes / classes
 
 ```gherkin
@@ -77,9 +79,12 @@ When I click the "Profile" link
 When I click the "Notifications" tab
 Then the "Save changes" button should be visible
 Then the "Privacy" tab should be visible within 3 seconds
+Then the "Next" link should not be visible
 ```
 
 Supported roles: `button`, `link`, `tab`, `menuitem`, `checkbox`, `radio`, `option`.
+
+The visibility check matches the accessible name whole, letter case included: `the "Next" link should be visible` is not passed by a "Next steps" link, and its failure lists the visible links whose name holds "Next". It passes when any element of that role and name is visible, so a hidden copy in a collapsed menu does not fail it. The `not` form passes when none is visible (a "Next" that is grey text on the last page, a "Delete" button a reader does not get).
 
 ## Why prefer web-first
 

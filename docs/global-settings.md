@@ -215,9 +215,10 @@ Mid-scenario start / stop steps live in `video.steps.js`. Recording starts at co
 javascript: {
   mode: 'warn',                  // VARBASE_E2E_JS_ERROR_MODE — 'warn' | 'fail' | 'off'
   levels: ['error'],             // VARBASE_E2E_JS_ERROR_LEVELS (csv) — console levels to capture
-  ignore: '',                    // VARBASE_E2E_JS_ERROR_IGNORE — regex of messages to drop
+  ignore: '',                    // VARBASE_E2E_JS_ERROR_IGNORE — regex of messages to drop (a console message: its text, or "<text> @ <address>")
   beforeScenario: false,         // VARBASE_E2E_JS_ERROR_BEFORE — snapshot pre-existing errors
   afterScenario: true,           // VARBASE_E2E_JS_ERROR_AFTER — report at scenario end
+  redact: [],                    // more secrets to hide: query parameter names, { path: '<pattern>' }
 }
 ```
 
@@ -230,6 +231,26 @@ Tags override `mode` per scenario:
 | `@js-off` / `@js-errors` (legacy) | force `off` |
 
 The explicit step `Then there should be no JavaScript errors` always asserts (independent of mode).
+
+A console message keeps the address it came from, so `ignore` can let one known resource through and still count every other error. Each console message is matched as its text and as `<text> @ <address>`. A page that logs a 404 for a favicon its build does not ship (`/vite.svg`) is let through by that address alone:
+
+```js
+javascript: {
+  mode: 'fail',
+  ignore: '\\(Not Found\\) @ https?://[^/]+/vite\\.svg$',
+}
+```
+
+Secrets stay out of the output and the reports. As an entry is collected, the values of the secret query parameters (`api_key`, `apikey`, `api-key`, `access_token`, `refresh_token`, `id_token`, `token`, `x-emby-token`, `auth`, `key`, `sig`, `signature`, `password`, `client_secret`, in any letter case), of an `Authorization: Bearer …` or `Basic …` value and of a `Token="…"` are replaced with `…`. The `Page:` line of a failure is hidden the same way. `redact` adds an app's own parameter names, and the path segments that are secrets (a password-reset link), as a pattern whose first group is the secret:
+
+```js
+javascript: {
+  // The hash of a Drupal one-time login link: /user/reset/<uid>/<timestamp>/<hash>
+  redact: ['X-Own-Token', { path: '/user/reset/\\d+/\\d+/([^/?#]+)' }],
+}
+```
+
+`ignore` and the checks read the entries with their secrets hidden.
 
 ---
 

@@ -82,8 +82,15 @@ if (process.env.VARBASE_E2E_FILTER_HOOK_LINES !== 'off') {
 //   2. DOMContentLoaded fired
 //   3. Playwright "networkidle" (500ms with no in-flight network)
 //   4. window.__varbaseE2eAjaxCount === 0       (custom fetch/XHR counter)
-//   5. window.__varbaseE2ePendingTimers === 0   (custom setTimeout counter)
+//   5. no setTimeout due before the budget ends (window.__varbaseE2eTimersDueBy)
 //   6. Date.now() - window.__varbaseE2eLastMutation >= quietMs (DOM-quiet)
+//
+// A timer due after the budget ends is no work a step should wait for: an
+// app's hourly update check (SvelteKit 3 polls /_app/version.json from a
+// one-hour setTimeout), a session timeout, an analytics heartbeat. Counting
+// it held every step on such a page for its whole budget. Intervals are not
+// counted at all: one never drains, so a page with a ticker would never
+// settle.
 //
 // Steps 4/5/6 are evaluated atomically in one page-side probe, so a
 // late-firing setTimeout that mutates the DOM re-arms the wait correctly.
@@ -100,6 +107,31 @@ if (process.env.VARBASE_E2E_FILTER_HOOK_LINES !== 'off') {
  * @type {number}
  */
 const SETTLE_MIN_MS = 25;
+
+/**
+ * How far the page's clock is from Node's, in ms: the page's time minus Node's.
+ *
+ * A wait counts the timers due before its deadline, which Node sets, and the
+ * page keeps each timer's due time by its own clock. On one machine the two
+ * clocks agree; a browser on another machine (a remote endpoint) may keep
+ * another time. So a wait reads the offset once and moves its deadline into
+ * the page's time: the page's real clock (`window.__varbaseE2eNow`, the one the
+ * due times are kept by), read halfway through the round trip. 0 when the
+ * page cannot be read (it is between two documents).
+ *
+ * @param {import('playwright').Page} page
+ * @returns {Promise<number>}
+ */
+async function pageClockOffset(page) {
+  try {
+    const sent = Date.now();
+    const pageNow = await page.evaluate(() => (typeof window.__varbaseE2eNow === 'function' ? window.__varbaseE2eNow() : Date.now()));
+    const back = Date.now();
+    return typeof pageNow === 'number' && Number.isFinite(pageNow) ? Math.round(pageNow - (sent + back) / 2) : 0;
+  } catch {
+    return 0;
+  }
+}
 
 /**
  * Poll a page-side probe from Node until it returns a truthy value or the
@@ -134,6 +166,31 @@ async function pollPage(page, probe, arg, timeout, interval) {
 }
 
 /**
+ * Read a value until it passes a check or the time is spent, and return the
+ * last value read either way, for a step that reports a miss with its own
+ * message. The first read passes at once, so a page that is ready costs
+ * nothing. A read that throws (the page is between two documents) counts as
+ * "not yet"; when no read succeeded, the result is undefined.
+ *
+ * @param {function(): *} read        - Reads the value; may be async.
+ * @param {function(*): boolean} test - True when the value is the one waited for.
+ * @param {number} timeout            - How long to keep reading, in ms.
+ * @returns {Promise<*>} The value that passed, else the last value read.
+ */
+async function readUntil(read, test, timeout) {
+  const deadline = Date.now() + timeout;
+  let last;
+  for (;;) {
+    try {
+      last = await read();
+      if (test(last)) return last;
+    } catch { /* not yet */ }
+    if (Date.now() >= deadline) return last;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/**
  * Wait for the page to reach an "edge" of activity — DOM ready, network
  * idle, no pending AJAX or timers, and no DOM mutations for ≥250 ms.
  *
@@ -144,7 +201,7 @@ async function pollPage(page, probe, arg, timeout, interval) {
  * pending-timer / DOM-quiet probe — the useful one — running. That probe is
  * the last stage, with nothing after it to starve: it gets everything the
  * earlier stages left, so a request or a timer of more than half the budget
- * is still waited for.
+ * is still waited for. A timer due after the budget ends is not counted.
  *
  * Returns within `timeout` ms even when nothing on the page ever settles.
  *
@@ -174,13 +231,17 @@ async function smartSettle(page, timeout) {
   if (!await stage(0.25, (t) => page.waitForSelector('body', { state: 'attached', timeout: t }))) return;
   if (!await stage(0.25, (t) => page.waitForLoadState('domcontentloaded', { timeout: t }))) return;
   if (!await stage(0.5, (t) => page.waitForLoadState('networkidle', { timeout: t }))) return;
-  await stage(1, (t) => pollPage(
+  // The deadline in the page's time: the page compares it with the due times
+  // of its timers (pageClockOffset).
+  await stage(1, async (t) => pollPage(
     page,
-    (quietMs) => {
+    ({ quietMs, until }) => {
       const ajax = window.__varbaseE2eAjaxCount;
-      const timers = window.__varbaseE2ePendingTimers;
       const last = window.__varbaseE2eLastMutation;
       const now = typeof window.__varbaseE2eNow === 'function' ? window.__varbaseE2eNow() : Date.now();
+      // Only the timers due before the budget ends: a later one is not work
+      // to wait for (the timers wrapper keeps when each is due).
+      const timers = typeof window.__varbaseE2eTimersDueBy === 'function' ? window.__varbaseE2eTimersDueBy(until) : window.__varbaseE2ePendingTimers;
       // Under a fake clock the page's timers are the clock's and run only
       // when it moves; the ones the probes count are the clock's own.
       const fakeClock = !!(window.Date && window.Date.isFake);
@@ -189,7 +250,7 @@ async function smartSettle(page, timeout) {
       if (typeof last === 'number' && now - last < quietMs) return false;
       return true;
     },
-    250,
+    { quietMs: 250, until: deadline + await pageClockOffset(page) },
     t
   ));
 }
@@ -393,7 +454,8 @@ function hasHeader(headers, name) {
  * Send an HTTP request with Playwright's request API and return the answer
  * as `{ status, statusText, headers, data, config }`: header names are in
  * lower case and `data` is the parsed JSON when the body is JSON, the body
- * text otherwise. No status code throws.
+ * text otherwise. A text body goes out as written, whatever its
+ * Content-Type; an object goes out as JSON. No status code throws.
  *
  * `session: true` sends the request through the browser context, so it
  * shares the cookies, the credentials and the extra headers of the page.
@@ -412,7 +474,11 @@ async function sendRequest(world, { method, url, headers, data, session }) {
   if (!hasHeader(sent, 'accept')) sent.Accept = 'application/json, text/plain, */*';
   const options = { method: verb, headers: sent, failOnStatusCode: false };
   if (data !== undefined && data !== null) {
-    options.data = data;
+    // A text body goes out as written, whatever its Content-Type: Playwright
+    // would send a string that is not valid JSON under application/json as a
+    // JSON string ("{not valid json}" in quotes), so a test of a malformed
+    // body would never reach the server. An object is still sent as JSON.
+    options.data = typeof data === 'string' ? Buffer.from(data, 'utf8') : data;
     // A raw text body with no declared type goes out as a form body.
     if (typeof data === 'string' && !hasHeader(sent, 'content-type') && /^(POST|PUT|PATCH)$/.test(verb)) {
       sent['Content-Type'] = 'application/x-www-form-urlencoded';
@@ -483,9 +549,29 @@ async function gotoUrl(page, url, options) {
 }
 
 /**
+ * The field a label names, when it names several elements: a page that keeps closed dialogs in its markup holds a copy
+ * of a field in each of them, under the same label, and a person sees only the one that is shown.
+ *
+ * - Exactly one of them visible: that one.
+ * - Two or more visible: those, which an action refuses as a strict match: a real ambiguity on the page.
+ * - None visible: all of them, which an action refuses as hidden.
+ *
+ * One element, or none, is left as it is.
+ *
+ * @param {import('playwright').Locator} loc - The elements an exact label names.
+ * @returns {Promise<import('playwright').Locator>}
+ */
+async function oneVisible(loc) {
+  if (await loc.count() < 2) return loc;
+  const visible = loc.filter({ visible: true });
+  return await visible.count() > 0 ? visible : loc;
+}
+
+/**
  * Fill a form field located by label, placeholder, or `[name]`. Resolution
- * order: label → placeholder → name. Throws a friendly error when none
- * match, suggesting the by-attr variant.
+ * order: label → placeholder → name. A label that names several elements
+ * fills the one that is visible (see oneVisible). Throws a friendly error when
+ * none match, suggesting the by-attr variant.
  *
  * @param {import('playwright').Page} page
  * @param {string} field - Label / placeholder / name.
@@ -498,7 +584,7 @@ async function fillField(page, field, value, world) {
   value = value === undefined || value === null ? '' : String(value);
   const byLabel = page.getByLabel(field, { exact: true });
   if (await byLabel.count() > 0) {
-    await fillLocator(page, byLabel, value, field);
+    await fillLocator(page, await oneVisible(byLabel), value, field);
     return;
   }
   const byPlaceholder = page.getByPlaceholder(field, { exact: true });
@@ -801,17 +887,24 @@ BeforeStep(function (scope) {
 function humanize(err) {
   const msg = typeof err === 'string' ? err : (err && err.message) || '';
   const first = msg.split('\n')[0].trim();
-  // Common Playwright / Node patterns → plain English.
+  // A wait for a locator that ended without the locator ever resolving: Playwright writes the
+  // same "Timeout …ms exceeded" as for a slow page, but its call log never says "locator resolved
+  // to". Nothing on the page matched: say that, not that the page was slow.
+  if (/Timeout\s+\d+ms\s+exceeded/i.test(first) && /waiting for (?:locator|get[A-Z]\w*)\(/.test(msg) && !/locator resolved to/i.test(msg)) {
+    return 'nothing on the page matched within the wait';
+  }
+  // Common Playwright / Node patterns → plain English. What the element was doing comes before the
+  // timeout it caused, so a hidden, covered or disabled element says so.
   const map = [
-    [/Timeout\s+\d+ms\s+exceeded/i,                       'the page took too long to respond'],
-    [/locator\.(click|press|fill|hover|dblclick|tap|focus|dispatchEvent|scrollIntoViewIfNeeded)/i,
-                                                          'the element could not be reached'],
     [/strict mode violation/i,                            'the locator matched more than one element'],
     [/element is not visible/i,                           'the element is hidden or off-screen'],
     [/element is not attached/i,                          'the element was removed from the page'],
     [/element is not enabled/i,                           'the element is disabled'],
     [/element is outside of the viewport/i,               'the element is outside the visible area'],
     [/intercepts pointer events/i,                        'another element is on top of the target'],
+    [/Timeout\s+\d+ms\s+exceeded/i,                       'the page took too long to respond'],
+    [/locator\.(click|press|fill|hover|dblclick|tap|focus|dispatchEvent|scrollIntoViewIfNeeded)/i,
+                                                          'the element could not be reached'],
     [/ECONNREFUSED|net::ERR_CONNECTION_REFUSED/i,         'the server is not running or refused the connection'],
     [/ERR_NAME_NOT_RESOLVED|NS_ERROR_UNKNOWN_HOST/i,      'the hostname could not be resolved'],
     [/ERR_HTTP_RESPONSE_CODE_FAILURE/i,                   'the page returned an HTTP error status'],
@@ -865,6 +958,7 @@ function friendly(input, cause) {
   } else {
     body = String(input);
   }
+  body = redactSecrets(body);
   const e = new Error(body);
   e.stack = body;
   return e;
@@ -954,6 +1048,60 @@ function isTimeout(error) {
   return !!error && (error.name === 'TimeoutError' || /Timeout \d+ms exceeded/.test(String(error.message || '')));
 }
 
+// ---------------------------------------------------------------------------
+// Secrets in what a run prints
+// ---------------------------------------------------------------------------
+
+// The names of the query parameters whose value is a secret, matched without
+// regard to case. A project adds its own in `javascript.redact`.
+const SECRET_PARAMS = ['api_key', 'apikey', 'api-key', 'access_token', 'refresh_token', 'id_token', 'token', 'x-emby-token', 'auth', 'key', 'sig', 'signature', 'password', 'client_secret'];
+const REDACTED = '…';
+const escapeRe = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const redaction = { params: SECRET_PARAMS.slice(), paths: [] };
+
+/**
+ * Set what a run hides on top of the known secret query parameters: the
+ * `javascript.redact` list of the worldParameters. An entry is the name of a
+ * query parameter ("X-Own-Token"), or `{ path: <RegExp or its source> }`, an
+ * address pattern whose first group is a secret path segment
+ * (`{ path: '/passwords/([^/]+)/edit' }`).
+ *
+ * @param {Array<string|{path: RegExp|string}>} [entries]
+ */
+function setRedaction(entries) {
+  redaction.params = SECRET_PARAMS.slice();
+  redaction.paths = [];
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    if (typeof entry === 'string' && entry.trim()) redaction.params.push(entry.trim());
+    else if (entry && entry.path) {
+      try { redaction.paths.push(entry.path instanceof RegExp ? entry.path : new RegExp(entry.path)); }
+      catch { /* not a pattern: left out */ }
+    }
+  }
+}
+
+/**
+ * Hide the secrets of a text before it is printed or stored in a report: the
+ * values of the secret query parameters, of an `Authorization` header
+ * (`Bearer …`, `Basic …`) and of a `Token="…"`, and the secret path segments
+ * the project named.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function redactSecrets(text) {
+  if (typeof text !== 'string' || !text) return text;
+  const names = redaction.params.map(escapeRe).join('|');
+  let out = text.replace(new RegExp(`([?&;#])(${names})=([^&#\\s'"<>]+)`, 'gi'), `$1$2=${REDACTED}`);
+  out = out.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/g, `$1 ${REDACTED}`);
+  out = out.replace(/\b(Token|token)="[^"]+"/g, `$1="${REDACTED}"`);
+  for (const re of redaction.paths) {
+    const global = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+    out = out.replace(global, (whole, secret) => (secret ? whole.replace(secret, REDACTED) : whole));
+  }
+  return out;
+}
+
 /**
  * Build the failure of an assertion for a tester: what was looked for, what
  * was found, the address of the page and a hint. No call log, no stack.
@@ -977,8 +1125,12 @@ function failure(page, message, details) {
 }
 
 module.exports = {
+  redactSecrets,
+  setRedaction,
   smartSettle,
   pollPage,
+  readUntil,
+  pageClockOffset,
   waitForPageLoad,
   getModalSelector,
   getModalLocator,
@@ -991,6 +1143,7 @@ module.exports = {
   sendRequest,
   fillField,
   fillLocator,
+  oneVisible,
   getLocatorText,
   locateByLabelOrSelector,
   ELEMENT_LOOKUP_MS,
@@ -1207,12 +1360,25 @@ function smartWaitProbes() {
   // Track pending setTimeout callbacks. Many client-side frameworks use
   // setTimeout to schedule UI updates (animation frames, throttled
   // re-renders, fade-out → display:none). BBR demands we wait for those
-  // timers to drain rather than guess a fixed delay.
+  // timers to drain rather than guess a fixed delay. Each one is kept with
+  // the (real) time it is due, so a wait counts only those due before its
+  // budget ends (__varbaseE2eTimersDueBy); __varbaseE2ePendingTimers counts them
+  // all.
   const origSetTimeout = window.setTimeout;
   const origClearTimeout = window.clearTimeout;
-  const liveTimers = new Set();
+  const liveTimers = new Map();
+  window.__varbaseE2eTimersDueBy = function (until) {
+    if (typeof until !== 'number') return liveTimers.size;
+    let due = 0;
+    for (const at of liveTimers.values()) if (at <= until) due += 1;
+    return due;
+  };
   if (typeof origSetTimeout === 'function') {
     window.setTimeout = function (cb, delay, ...args) {
+      // A string of code (setTimeout("refresh()", 100)) goes to the browser as
+      // it is, which runs it as a script. It is not counted: nothing tells
+      // when such code has run.
+      if (typeof cb !== 'function') return origSetTimeout(cb, delay, ...args);
       window.__varbaseE2ePendingTimers++;
       let id;
       const wrapped = function () {
@@ -1223,7 +1389,9 @@ function smartWaitProbes() {
         }
       };
       id = origSetTimeout(wrapped, delay);
-      liveTimers.add(id);
+      // The delay as the browser reads it: a 32-bit integer, 0 when negative
+      // (a delay past 2^31 - 1 ms runs at once).
+      liveTimers.set(id, realNow() + Math.max(0, Number(delay) | 0));
       return id;
     };
     if (typeof origClearTimeout === 'function') {

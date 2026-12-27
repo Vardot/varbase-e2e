@@ -20,6 +20,15 @@ Cucumber-js loads every `*.steps.js` in that directory automatically — you nev
 
 Press a button, submit input, or link by its visible text.
 
+Looks, in turn, for a button by its accessible name (an icon button named
+by its aria-label; hidden text inside a button left out), a button by its
+text, a link, a menu item, a tab or an option, then a link or a button that
+holds an element with that whole text (a card). A button wins over a link of
+the same name, and the first visible match is pressed: a hidden copy in a
+closed menu is passed over. Waits up to 30 seconds for a match. A button
+that an overlay covers, or that stays hidden, is pressed in the page after
+10 seconds; a hidden one prints a warning.
+
 **Keyword**: `When`
 
 **Pattern**
@@ -63,6 +72,12 @@ And I press "save-name" by "data-selector" attr
 ## 3. When I click "Contact Us"
 
 Click a link or button by its visible text.
+
+Looks, in turn, for a link or a button by its text, by its accessible name
+(an aria-label), a menu item, a tab or an option, then a link or a button
+that holds an element with that whole text (a card whose link also holds a
+label and a price). The first visible match is clicked: a hidden copy in a
+closed menu is passed over. Waits up to 30 seconds for a match to show.
 
 **Keyword**: `When`
 

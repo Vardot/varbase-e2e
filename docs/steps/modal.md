@@ -43,6 +43,8 @@ Then I should not see the modal dialog
 ## 2. Then I should see a modal with title "Confirm Action"
 
 Assert that a modal dialog with a given title is visible or not visible.
+Only an open modal counts, and the step waits up to 10 seconds for it to
+show, or to close.
 
 **Keyword**: `Then`
 
@@ -86,7 +88,9 @@ Then I should not see the "#success-modal" modal
 
 ## 4. Then I should see "Are you sure?" in the modal
 
-Assert that a modal contains or does not contain specific text.
+Assert that the open modal contains or does not contain specific text.
+Only a visible modal is read (closed dialogs kept in the page are not), and
+the step waits up to 10 seconds for the text to show, or to go.
 
 **Keyword**: `Then`
 
@@ -139,7 +143,8 @@ Given I am on "/dashboard"
 
 Assert that the modal does NOT contain the given text.
 
-Passes when no modal exists OR when the modal exists but lacks the text.
+Passes when no modal is open OR when the open modal lacks the text; waits
+up to 10 seconds for the text to go.
 
 **Keyword**: `Then`
 

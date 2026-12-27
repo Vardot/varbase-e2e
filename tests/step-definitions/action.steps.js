@@ -4,7 +4,7 @@
 // press, click (text / attr / row / link follow), and file attach.
 
 const { When } = require('@cucumber/cucumber');
-const { buildSelector, friendly, resolveAssetFile, registeredNameHint } = require('./varbase-e2e');
+const { buildSelector, failure, friendly, humanize, readUntil, resolveAssetFile, registeredNameHint, ELEMENT_LOOKUP_MS } = require('./varbase-e2e');
 
 // Wrap a Playwright action with a friendlier error pointing at the
 // failing locator + Gherkin step. Pass `label` describing the step
@@ -35,12 +35,134 @@ function clickRegistryHint(world, name) {
   });
 }
 
+// The whole text of a link or a button as a person reads it. A template that
+// prints the text on its own line (`<a>\n  <span>Products</span>\n</a>`, the
+// way Drupal's menus do) gives the element white space around its text, and
+// a long label can break across lines: both still match, the text itself is
+// matched whole and literally.
+function wholeText(text) {
+  const words = String(text).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  return new RegExp('^\\s*' + words + '\\s*$');
+}
+
+// The roles a person clicks by their text beside links and buttons: the items
+// of a menu, the tabs of a tab list and the options of a list box, as most UI
+// libraries draw them (`<div role="menuitem">`).
+const ITEM_ROLES = ['menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'option'];
+
+const BUTTONS = 'button, input[type="button"], input[type="submit"], input[type="reset"], [role="button"]';
+const LINKS_AND_BUTTONS = 'a, button, [role="button"], [role="link"], input[type="button"], input[type="submit"]';
+
+// The element a person means by a name, looked for in turn: by its text, by
+// its accessible name (an aria-label, hidden text left out), an item of a menu,
+// a tab or an option, then a link or a button that holds an element with that
+// whole text (a card whose link also holds a label and a price).
+function pressCandidates(page, name) {
+  return [
+    page.getByRole('button', { name, exact: true }),
+    page.locator(BUTTONS).filter({ hasText: wholeText(name) }),
+    page.getByRole('link', { name, exact: true }),
+    page.locator('a').filter({ hasText: wholeText(name) }),
+    ...ITEM_ROLES.map((role) => page.getByRole(role, { name, exact: true })),
+    page.locator(LINKS_AND_BUTTONS).filter({ has: page.getByText(name, { exact: true }) }),
+  ];
+}
+
+function clickCandidates(page, name) {
+  return [
+    page.locator(LINKS_AND_BUTTONS).filter({ hasText: wholeText(name) }),
+    page.getByRole('link', { name, exact: true }),
+    page.getByRole('button', { name, exact: true }),
+    ...ITEM_ROLES.map((role) => page.getByRole(role, { name, exact: true })),
+    page.locator(LINKS_AND_BUTTONS).filter({ has: page.getByText(name, { exact: true }) }),
+  ];
+}
+
+// How long "I press" gives the pointer click, and a match that stays hidden,
+// before it clicks in the page (see clickVisible).
+const PRESS_IN_PAGE_MS = 10000;
+
+// Click the first visible element of the first group that has one, waiting up
+// to ELEMENT_LOOKUP_MS for any of them to show. A hidden match (the copy of a
+// link in a closed menu, the original of a button that Gin's sticky bar
+// clones) is passed over. Fails with what was looked for, the page and a hint:
+// nothing has that name, or every match is hidden.
+//
+// `inPage` is for "I press": when a fixed-position overlay (a chat widget, a
+// sticky action bar) keeps the pointer off the button, or every match stays
+// hidden, the click is dispatched in the page after 10 seconds, so the
+// button's handlers (a form submit included) still fire. A hidden button
+// pressed that way prints a warning: a person could not press it.
+async function clickVisible(world, name, candidates, what, options) {
+  const page = world.page;
+  const o = options || {};
+  if (!name || !String(name).trim()) {
+    throw failure(page, `Could not ${what} "": the step names nothing.`, { hint: 'write the text of the button or the link between the quotes.' });
+  }
+  const groups = candidates(page, name);
+  const all = groups.reduce((one, other) => one.or(other));
+  // A hidden button or link of that text, the one "I press" may press in the page.
+  const pressable = o.inPage ? page.locator(`${BUTTONS}, a`).filter({ hasText: wholeText(name) }).first() : null;
+  const started = Date.now();
+  const read = async () => {
+    if (await all.filter({ visible: true }).count() > 0) return 'visible';
+    if (pressable && await pressable.count() > 0) return 'pressable';
+    return await all.count() > 0 ? 'hidden' : 'missing';
+  };
+  const done = (s) => s === 'visible' || (s === 'pressable' && Date.now() - started >= PRESS_IN_PAGE_MS);
+  const state = await readUntil(read, done, ELEMENT_LOOKUP_MS);
+  if (state === 'pressable') {
+    console.warn(`\x1b[33m[varbase-e2e] I ${what} "${name}": the button is on the page but hidden, so it was pressed in the page. Open what holds it first (a menu, a collapsed section): a person cannot press it.\x1b[0m`);
+    await pressable.evaluate((el) => el.click(), null, { timeout: 5000 });
+    return;
+  }
+  if (state === 'hidden') {
+    const found = await all.count();
+    throw failure(page, `Could not ${what} "${name}": the page has ${found === 1 ? 'an element' : `${found} elements`} with that name, but none is visible.`, {
+      hint: o.registryHint || 'an element in a closed menu, a collapsed section or a tab that is not open shows once that is opened; press or click what opens it first.',
+    });
+  }
+  if (state !== 'visible') {
+    throw failure(page, `Could not ${what} "${name}": no ${o.noun || 'link, button, menu item, tab or option with that name'} is on the page.`, {
+      hint: o.registryHint || 'check the text a person reads on it, letter case included; use the "by attr" form for an element with no readable name, or "wait for … to appear" when it renders late.',
+    });
+  }
+  let target = all.filter({ visible: true }).first();
+  for (const group of groups) {
+    const visible = group.filter({ visible: true });
+    if (await visible.count() > 0) { target = visible.first(); break; }
+  }
+  const left = Math.max(5000, ELEMENT_LOOKUP_MS - (Date.now() - started));
+  try {
+    await target.click({ timeout: o.inPage ? Math.min(left, PRESS_IN_PAGE_MS) : left });
+  } catch (e) {
+    if (o.inPage) {
+      try {
+        await target.evaluate((el) => el.click(), null, { timeout: 5000 });
+        return;
+      } catch { /* the reason of the pointer click is the one to report */ }
+    }
+    throw failure(page, `Could not ${what} "${name}": ${humanize(e)}.`, {
+      hint: o.registryHint || 'wait for what the click needs first; an element on top of it (a banner, a dialog) has to be closed.',
+    });
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Press / click — by visible text
 // ---------------------------------------------------------------------------
 
 /**
  * Press a button, submit input, or link by its visible text.
+ *
+ * Looks, in turn, for a button by its accessible name (an icon button named
+ * by its aria-label; hidden text inside a button left out), a button by its
+ * text, a link, a menu item, a tab or an option, then a link or a button that
+ * holds an element with that whole text (a card). A button wins over a link of
+ * the same name, and the first visible match is pressed: a hidden copy in a
+ * closed menu is passed over. Waits up to 30 seconds for a match. A button
+ * that an overlay covers, or that stays hidden, is pressed in the page after
+ * 10 seconds; a hidden one prints a warning.
  *
  * Example #1: When I press "Log In"
  * Example #2: And I press the "Log In" button
@@ -50,29 +172,7 @@ function clickRegistryHint(world, name) {
  *
  */
 When(/^(I |we )*press( the)* "([^"]*)?"( button)*$/, async function (pronounCase, theCase, element, buttonCase) {
-  const esc = element.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const page = this.page;
-  await actOrExplain('press button', element, async () => {
-    const all = page.locator('button, input[type="button"], input[type="submit"], [role="button"], a')
-      .filter({ hasText: new RegExp('^' + esc + '$') });
-    // Sticky action bars (Gin) clone buttons: the original stays hidden while
-    // the visible clone carries the same text. Prefer the visible candidate —
-    // clicking the hidden original starves actionability for the full timeout.
-    let btn = all.first();
-    const count = await all.count();
-    for (let i = 0; i < count; i++) {
-      if (await all.nth(i).isVisible()) { btn = all.nth(i); break; }
-    }
-    try {
-      await btn.click({ timeout: 10000 });
-    } catch (e) {
-      // A fixed-position overlay (chat widgets, sticky action bars) can sit on
-      // top of a correctly-resolved button and starve the pointer click's
-      // actionability checks. The button itself is right — dispatch the click
-      // in-page so its handlers (including form submit) still fire.
-      await btn.evaluate((el) => el.click(), { timeout: 5000 });
-    }
-  }, clickRegistryHint(this, element));
+  await clickVisible(this, element, pressCandidates, 'press', { registryHint: clickRegistryHint(this, element), inPage: true });
 });
 
 /**
@@ -86,11 +186,17 @@ When(/^(I |we )*press( the)* "([^"]*)?"( button)*$/, async function (pronounCase
  *
  */
 When(/^(I |we )*press "([^"]*)?" by( its)*(?: "([^"]*)?")* (attribute|attr)$/, async function (pronounCase, attrValue, itsCase, attr, attrWord) {
-  await this.page.locator(buildSelector(attrValue, attr)).first().click();
+  await clickVisible(this, attrValue, (page) => [page.locator(buildSelector(attrValue, attr))], 'press', { noun: 'element with that attribute' });
 });
 
 /**
  * Click a link or button by its visible text.
+ *
+ * Looks, in turn, for a link or a button by its text, by its accessible name
+ * (an aria-label), a menu item, a tab or an option, then a link or a button
+ * that holds an element with that whole text (a card whose link also holds a
+ * label and a price). The first visible match is clicked: a hidden copy in a
+ * closed menu is passed over. Waits up to 30 seconds for a match to show.
  *
  * Example #1: When I click "Contact Us"
  * Example #2: And I click "aboutUs"
@@ -99,14 +205,7 @@ When(/^(I |we )*press "([^"]*)?" by( its)*(?: "([^"]*)?")* (attribute|attr)$/, a
  *
  */
 When(/^(I |we )*click "([^"]*)?"$/, async function (pronounCase, item) {
-  const esc = item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const page = this.page;
-  await actOrExplain('click', item, async () => {
-    await page.locator('a, button, [role="button"], input[type="button"], input[type="submit"]')
-      .filter({ hasText: new RegExp('^' + esc + '$') })
-      .first()
-      .click();
-  }, clickRegistryHint(this, item));
+  await clickVisible(this, item, clickCandidates, 'click', { registryHint: clickRegistryHint(this, item) });
 });
 
 /**
@@ -119,7 +218,7 @@ When(/^(I |we )*click "([^"]*)?"$/, async function (pronounCase, item) {
  *
  */
 When(/^(I |we )*click "([^"]*)?" by( its)*(?: "([^"]*)?")* (attribute|attr)$/, async function (pronounCase, attrValue, itsCase, attr, attrWord) {
-  await this.page.locator(buildSelector(attrValue, attr)).first().click();
+  await clickVisible(this, attrValue, (page) => [page.locator(buildSelector(attrValue, attr))], 'click', { noun: 'element with that attribute' });
 });
 
 /**

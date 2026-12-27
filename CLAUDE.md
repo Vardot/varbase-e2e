@@ -50,8 +50,14 @@ suite — nearly every bundled feature loads a static fixture from `examples/`.
 | `npm run test:world` | A project World that extends `PlaywrightWorld` keeps the viewport tag and `this.smartSettle()`; a World that replaces it is reported. |
 | `npm run test:clock` | Under a fake clock a navigation and a press settle when the page is quiet; a clock step on a clock nobody installed says so. |
 | `npm run test:video` | The video files of the `on`, `on-failure` and `off` modes: final names in lower case, no temporary file left, the printed path is the saved one, reserved names kept, stopped recordings named by the pattern. |
-| `npm run test:context` | A step that replaces the browser context (restore an auth state, start / stop a video) keeps the viewport, the smart waits, the cookies, JavaScript-error capture and the request log. |
+| `npm run test:context` | A step that replaces the browser context (restore an auth state, start / stop a video) keeps the viewport, the smart waits, the cookies, JavaScript-error capture and the request log; the basic-authentication step keeps the context it was given. |
 | `npm run test:breakpoints` | The `@mobile` / `@desktop` tags, `set the viewport to the "…" breakpoint` and `viewing the site on a … screen` read one breakpoint registry (config, `VARBASE_E2E_SELECTORS_BREAKPOINTS`, `default: true`). |
+| `npm run test:timers` | The settle waits for the timers due within its budget and only those: a one-hour `setTimeout` holds no step, a 300 ms and a 2 s one are waited for, an interval never holds a step; run with Node's clock as it is and an hour either way from the page's. |
+| `npm run test:same-origin` | The browser keeps the same-origin policy: a form posted to its own site carries the page's `Origin` (no `--disable-web-security`), and a frame from another origin is reached. |
+| `npm run test:js-error-addresses` | The JavaScript-error capture keeps the address of each console message: `ignore` and the pattern step can name one resource, the report prints the address, a pattern on the text matches as before. |
+| `npm run test:api-set-header` | `api.setHeader(name, value)` of `api.steps.js`: a project's own step sets a header of the API steps' requests, one per name in any letter case, gone in the next scenario. |
+| `npm run test:redaction` | Secrets stay out of the output and the JSON report: secret query parameters, `Authorization` values, and what `javascript.redact` names. |
+| `npm run test:api-raw-body` | A text request body goes out as written, malformed JSON too; an object as JSON, a text with no `Content-Type` as a form body. |
 | `npm run generate-reports` | HTML (+ optional PDF) report from `tests/reports/cucumber_report.json`. |
 
 Targeting a subset:
@@ -141,7 +147,10 @@ Everything shared lives here; every `*.steps.js` does
   the modal probes (`getModalSelector`, `getModalLocator`,
   `waitForModalState`, `findVisibleModal`, `isAnyModalVisible`), the date
   helpers (`resolveRelativeDate`, `parseRelativeOffset`,
-  `formatRelativeDate`), and the error builders (`friendly`, `humanize`).
+  `formatRelativeDate`), `readUntil` (read a value until it passes or the
+  time is spent), `oneVisible` (the visible one of the fields a label
+  names), `redactSecrets` (hide secrets in a text to print), and the error
+  builders (`friendly`, `humanize`; `friendly` hides secrets itself).
 * **Two process-level side effects**: a stdout/stderr filter that strips
   noisy `✔ Before # …` hook lines from cucumber's failure dump, and in a
   dry run (`--dry-run`, `-d`) the pretty formatter's `- skipped` line for
@@ -303,7 +312,7 @@ Some pairs look similar but cover different domains. NEVER merge:
 
 ## 5. File organisation
 
-516 built-in steps across 45 step files. Cucumber auto-loads every
+526 built-in steps across 45 step files. Cucumber auto-loads every
 `*.steps.js` in `tests/step-definitions/`.
 
 ```
@@ -312,7 +321,7 @@ tests/step-definitions/
 ├── drupal-helpers.js          # Shared helpers + Before hooks for the drupal-*/varbase step packs. Not a steps file.
 ├── a11y.steps.js           (30)  # axe-core WCAG audits + POUR hygiene probes (axe loaded lazily)
 ├── action.steps.js          (7)  # press / click / follow / attach file (actOrExplain lives here)
-├── api.steps.js            (24)  # REST long form — base URL, headers, query, body, JSON Pointer
+├── api.steps.js            (25)  # REST long form — base URL, headers, query, body, JSON Pointer
 ├── assertion.steps.js      (17)  # see / not see, in row, in element, page title, response, HTTP status, count
 ├── auth.steps.js            (3)  # storageState save / restore / clear
 ├── clock.steps.js           (7)  # page.clock — install / advance / pause / set
@@ -339,7 +348,7 @@ tests/step-definitions/
 ├── screenshot.steps.js      (6)  # manual + auto-on-failure + per-step capture
 ├── scroll.steps.js         (12)  # ALL scroll phrasings (page + scoped element)
 ├── selectors.steps.js      (24)  # named CSS / XPath registry + position + human-language steps
-├── storage.steps.js         (9)  # local storage + session storage
+├── storage.steps.js        (15)  # local storage + session storage
 ├── table.steps.js           (8)  # data-table row / column assertions
 ├── video.steps.js           (4)  # start / stop / save webm recording
 ├── wait.steps.js           (21)  # ALL wait phrasings (BBR — see §6)
@@ -356,7 +365,7 @@ tests/step-definitions/
 ├── varbase.steps.js        (12)  # Varbase: users, tour, theme settings, sticky header, a11y checker, warm-up
 └── yaml.steps.js           (38)  # multi-doc, types, numerics, JSON Schema, diff
 
-tests/features/                 # 77 .feature files
+tests/features/                 # 133 .feature files
 tests/selectors/                # 26 JSON presets + _canonical-keys.json
 tests/assets/                   # upload fixtures (pdf, png)
 examples/                       # static HTML fixtures served by `npm start`
@@ -378,7 +387,7 @@ Static `sleep` is forbidden in step bodies. Every wait step uses
 2. `DOMContentLoaded` fired
 3. Playwright `networkidle`
 4. `window.__varbaseE2eAjaxCount === 0` (custom fetch / XHR counter)
-5. `window.__varbaseE2ePendingTimers === 0` (custom `setTimeout` counter)
+5. `window.__varbaseE2eTimersDueBy(end of the budget) === 0` (custom `setTimeout` counter; a timer due later is not waited for)
 6. `Date.now() - window.__varbaseE2eLastMutation >= 250 ms` (DOM-quiet)
 
 Conditions 4/5/6 are evaluated atomically in one `waitForFunction`, so a

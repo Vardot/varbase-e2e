@@ -510,12 +510,14 @@ Given I am on "/spa"
 
 ## 20. When I wait until pending timers settle
 
-Wait until every tracked `setTimeout` callback has fired.
+Wait until every tracked `setTimeout` callback due within the step's 10
+seconds has fired. A timer due later (an hourly update check, a session
+timeout) is not waited for: it would only use up the budget.
 
 Catches "fade-out then display:none" close transitions, debounced renders,
 and any UI flow that schedules a delayed update without making a network
-request. Reads `window.__varbaseE2ePendingTimers`, the counter installed by
-varbase-e2e.js's init script.
+request. Reads the timers kept by varbase-e2e.js's init script
+(`window.__varbaseE2eTimersDueBy`).
 
 Under a fake clock (`Given the system time is "…"`, or a clock step that
 installed one) the page's timers belong to the clock and run only when it

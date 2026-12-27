@@ -58,6 +58,8 @@ Assert text A appears after text B in the visible text of the page.
 The first place each text appears on the whole page is compared, so a text
 that a menu or a header also holds is found there first. To compare two
 texts inside one part of the page, add `in the "<selector>" element`.
+The step waits up to 5 seconds for the order to show, so a list that an
+action reorders is read once it shows its new order.
 
 **Keyword**: `Then`
 
@@ -81,6 +83,7 @@ Then the text "Step 3" should appear after the text "Step 2"
 
 Assert text A appears after text B inside one element: the first place each
 text appears in the visible text of the first element the selector matches.
+It waits up to 5 seconds for the order to show.
 
 **Keyword**: `Then`
 

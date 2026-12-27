@@ -11,7 +11,7 @@
 // so this file never duplicates BBR plumbing.
 
 const { When } = require('@cucumber/cucumber');
-const { smartSettle, pollPage, waitForModalState, friendly, failure, excerpt, isTimeout, pageTextLocator } = require('./varbase-e2e');
+const { smartSettle, pollPage, pageClockOffset, waitForModalState, friendly, failure, excerpt, isTimeout, pageTextLocator } = require('./varbase-e2e');
 
 // A step whose length the scenario gives ("I wait 2 minutes", "within 60
 // seconds") runs for that time, past the step timeout too (45 s,
@@ -469,12 +469,14 @@ When(/^(I |we )*wait until( the)* page is interactive$/, async function (pronoun
 });
 
 /**
- * Wait until every tracked `setTimeout` callback has fired.
+ * Wait until every tracked `setTimeout` callback due within the step's 10
+ * seconds has fired. A timer due later (an hourly update check, a session
+ * timeout) is not waited for: it would only use up the budget.
  *
  * Catches "fade-out then display:none" close transitions, debounced renders,
  * and any UI flow that schedules a delayed update without making a network
- * request. Reads `window.__varbaseE2ePendingTimers`, the counter installed by
- * varbase-e2e.js's init script.
+ * request. Reads the timers kept by varbase-e2e.js's init script
+ * (`window.__varbaseE2eTimersDueBy`).
  *
  * Under a fake clock (`Given the system time is "…"`, or a clock step that
  * installed one) the page's timers belong to the clock and run only when it
@@ -498,15 +500,18 @@ When(/^(I |we )*wait until pending timers settle$/, async function (pronounCase)
       hint: 'advance the clock past the timers instead, for example: When I advance the clock by 5 seconds',
     });
   }
+  // The end of the 10 seconds in the page's time, which its timers' due times
+  // are kept by (a browser on another machine may keep another).
+  const until = Date.now() + 10000 + await pageClockOffset(this.page);
   // Polled from Node: a poll on the page's own setTimeout would be counted as
   // one more pending timer, and the wait could never see the count reach zero.
   const settled = await pollPage(
     this.page,
-    () => {
-      const t = window.__varbaseE2ePendingTimers;
+    (end) => {
+      const t = typeof window.__varbaseE2eTimersDueBy === 'function' ? window.__varbaseE2eTimersDueBy(end) : window.__varbaseE2ePendingTimers;
       return typeof t !== 'number' || t <= 0;
     },
-    null, 10000, 100
+    until, 10000, 100
   );
   if (!settled) {
     throw friendly({

@@ -1,6 +1,6 @@
 'use strict';
 
-const { friendly, failure, ELEMENT_LOOKUP_MS, registeredNameHint } = require('./varbase-e2e');
+const { friendly, failure, readUntil, ELEMENT_LOOKUP_MS, registeredNameHint } = require('./varbase-e2e');
 
 // Element interactions and visual / positional assertions using Playwright.
 
@@ -46,9 +46,13 @@ function around(text, index, length) {
   return `${start > 0 ? '…' : ''}${text.slice(start, end).replace(/\s+/g, ' ').trim()}${end < text.length ? '…' : ''}`;
 }
 
+// How long the text order steps wait: the 5 seconds "I should see" waits.
+const TEXT_ORDER_MS = 5000;
+
 /**
  * Check that the first place `after` appears comes later than the first place
- * `before` appears, in the visible text of the page or of one element.
+ * `before` appears, in the visible text of the page or of one element. Waits
+ * up to 5 seconds for the order to show.
  *
  * @param {Object} world
  * @param {string} after
@@ -56,20 +60,25 @@ function around(text, index, length) {
  * @param {string} [scope] - CSS selector of the element to read; the page when absent.
  */
 async function assertTextAfter(world, after, before, scope) {
-  let text;
+  const reader = world.page.locator(scope || 'body').first();
   if (scope) {
-    const element = world.page.locator(scope).first();
     try {
-      await element.waitFor({ state: 'attached', timeout: 5000 });
+      await reader.waitFor({ state: 'attached', timeout: TEXT_ORDER_MS });
     } catch {
       throw failure(world.page, `No element matches "${scope}" after 5 seconds.`, {
         hint: 'the last argument is a CSS selector of the element whose text is read, such as "nav.breadcrumb".',
       });
     }
-    text = await element.innerText();
-  } else {
-    text = await world.page.locator('body').innerText();
   }
+  // The order is waited for: a list reordered by an action (drag and drop,
+  // Move up, a sort) shows its old order for a moment. The last text read is
+  // the one judged.
+  const inOrder = (value) => {
+    const b = value.indexOf(before);
+    return b !== -1 && value.indexOf(after) > b;
+  };
+  const text = (await readUntil(() => reader.innerText({ timeout: TEXT_ORDER_MS }), inOrder, TEXT_ORDER_MS)) || '';
+  if (inOrder(text)) return;
   const where = scope ? `in the element "${scope}"` : 'on the page';
   const scopedForm = `the text "${after}" should appear after the text "${before}" in the "<selector>" element`;
   const iAfter = text.indexOf(after);
@@ -80,14 +89,12 @@ async function assertTextAfter(world, after, before, scope) {
       hint: 'the step reads the visible text, with its letter case.',
     });
   }
-  if (iAfter <= iBefore) {
-    throw failure(world.page, `The text "${after}" does not appear after the text "${before}" ${where}.`, {
-      found: `"${after}" first at "${around(text, iAfter, after.length)}"; "${before}" first at "${around(text, iBefore, before.length)}"`,
-      hint: scope
-        ? 'the step compares the first place each text appears in the visible text of the element, with its letter case.'
-        : `the step compares the first place each text appears in the visible text of the whole page, with its letter case, so a menu or a header can decide it. To compare them inside one part of the page, use: ${scopedForm}`,
-    });
-  }
+  throw failure(world.page, `The text "${after}" does not appear after the text "${before}" ${where}.`, {
+    found: `"${after}" first at "${around(text, iAfter, after.length)}"; "${before}" first at "${around(text, iBefore, before.length)}"`,
+    hint: scope
+      ? 'the step compares the first place each text appears in the visible text of the element, with its letter case.'
+      : `the step compares the first place each text appears in the visible text of the whole page, with its letter case, so a menu or a header can decide it. To compare them inside one part of the page, use: ${scopedForm}`,
+  });
 }
 
 /**
@@ -96,6 +103,8 @@ async function assertTextAfter(world, after, before, scope) {
  * The first place each text appears on the whole page is compared, so a text
  * that a menu or a header also holds is found there first. To compare two
  * texts inside one part of the page, add `in the "<selector>" element`.
+ * The step waits up to 5 seconds for the order to show, so a list that an
+ * action reorders is read once it shows its new order.
  *
  * Example #1: Then the text "Sign in" should appear after the text "Welcome"
  * Example #2: Then the text "Total" should appear after the text "Subtotal"
@@ -111,6 +120,7 @@ Then('the text {string} should appear after the text {string}', async function (
 /**
  * Assert text A appears after text B inside one element: the first place each
  * text appears in the visible text of the first element the selector matches.
+ * It waits up to 5 seconds for the order to show.
  *
  * Example #1: Then the text "Products" should appear after the text "Home" in the "nav.breadcrumb" element
  * Example #2: Then the text "Total" should appear after the text "Subtotal" in the "#cart" element

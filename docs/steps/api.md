@@ -1,6 +1,6 @@
 # API (long form) steps
 
-24 steps, defined in `tests/step-definitions/api.steps.js`.
+25 steps, defined in `tests/step-definitions/api.steps.js`.
 
 Cucumber-js loads every `*.steps.js` in that directory automatically — you never `require()` a step file from a feature.
 
@@ -24,12 +24,13 @@ Cucumber-js loads every `*.steps.js` in that directory automatically — you nev
 | 16 | `Then the JSON response should have "name" equal to "John Doe"` |
 | 17 | `Then the JSON response should have property "id"` |
 | 18 | `Then the JSON response should not have property "password"` |
-| 19 | `Then the response should be valid JSON` |
-| 20 | `Then the response header "Content-Type" should be "application/json; charset=utf-8"` |
-| 21 | `Then print API response` |
-| 22 | `Then the API response should contain the header "ETag"` |
-| 23 | `Given I set placeholder "{{userId}}" to "123"` |
-| 24 | `When I save the JSON property "token" as placeholder "{{token}}"` |
+| 19 | `Then the JSON property "description" should have a value` |
+| 20 | `Then the response should be valid JSON` |
+| 21 | `Then the response header "Content-Type" should be "application/json; charset=utf-8"` |
+| 22 | `Then print API response` |
+| 23 | `Then the API response should contain the header "ETag"` |
+| 24 | `Given I set placeholder "{{userId}}" to "123"` |
+| 25 | `When I save the JSON property "token" as placeholder "{{token}}"` |
 
 ---
 
@@ -545,6 +546,8 @@ Then the JSON response should have "/data/0/type" equal to "articles"
 ## 17. Then the JSON response should have property "id"
 
 Verify a JSON property exists, named by a dot path or a JSON Pointer.
+A property that is there with `null` or `""` passes: to check that it holds
+a value, use `the JSON property "…" should have a value`.
 
 **Keyword**: `Then`
 
@@ -595,7 +598,38 @@ Then the API response should not contain property "stack"
 Then the JSON response should not have property "/user/password"
 ```
 
-## 19. Then the response should be valid JSON
+## 19. Then the JSON property "description" should have a value
+
+Verify a JSON property has a value: it is there and it is not `null`, an
+empty text (`""`), an empty list (`[]`) or an empty object (`{}`). `false`
+and `0` are values. The `not` form passes when the property is missing or
+has one of those empty values. The path is a dot path or a JSON Pointer, as
+in the other property steps.
+
+`the JSON response should have property "…"` only checks that the key is
+there, `null` included; this is the step that tells a PATCH that kept a
+field from one that emptied it.
+
+**Keyword**: `Then`
+
+**Pattern**
+
+```js
+/^the JSON property "([^"]*)" should (not )?have a value$/
+```
+
+**Examples**
+
+```gherkin
+Then the JSON property "description" should have a value
+Then the JSON property "data.0.attributes.title" should have a value
+And the JSON property "/user/email" should have a value
+Then the JSON property "deletedAt" should not have a value
+And the JSON property "errors" should not have a value
+Then the JSON property "items[0].id" should have a value
+```
+
+## 20. Then the response should be valid JSON
 
 Verify the response is valid JSON.
 
@@ -621,7 +655,7 @@ When I send a POST request to "/api/orders"
   Then the response should be valid JSON
 ```
 
-## 20. Then the response header "Content-Type" should be "application/json; charset=utf-8"
+## 21. Then the response header "Content-Type" should be "application/json; charset=utf-8"
 
 Verify a header of the last API response. "should be" compares the whole
 value (white space around it trimmed); "should contain" looks for a part of
@@ -648,7 +682,7 @@ Then the response header "Access-Control-Allow-Origin" should be "*"
 Then the header "Content-Length" should be "0"
 ```
 
-## 21. Then print API response
+## 22. Then print API response
 
 Prints the most recent API response body to stdout for debugging.
 
@@ -676,7 +710,7 @@ When I send a DELETE request to "/api/orders/1"
   Then print API response
 ```
 
-## 22. Then the API response should contain the header "ETag"
+## 23. Then the API response should contain the header "ETag"
 
 Verify the last API response has, or has not, a header, whatever its value.
 The name is matched in any letter case. To check the value, use
@@ -701,7 +735,7 @@ Then the API response should not contain the header "Server"
 And API response should not contain the header "Set-Cookie"
 ```
 
-## 23. Given I set placeholder "{{userId}}" to "123"
+## 24. Given I set placeholder "{{userId}}" to "123"
 
 Sets placeholder for replacement in URLs, requests, and responses.
 
@@ -726,7 +760,7 @@ Given I set placeholder "{{version}}" to "v2"
 Given we set placeholder "{{locale}}" to "en-US"
 ```
 
-## 24. When I save the JSON property "token" as placeholder "{{token}}"
+## 25. When I save the JSON property "token" as placeholder "{{token}}"
 
 Save a JSON property of the last API response as a placeholder, to carry a
 value the API returned (a token, the id of a new record) into the URLs,

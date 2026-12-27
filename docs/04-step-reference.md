@@ -4,7 +4,7 @@ All step definitions ship in `tests/step-definitions/*.steps.js`. Cucumber-js lo
 
 This is a topical reference — the fast lookup when you know roughly what you want.
 
-For the **full catalogue**, with every step's pattern and at least five valid Gherkin examples each, see [`steps/`](steps/README.md): 516 steps across 45 category pages, generated from the step definitions themselves. The Drupal and Varbase packs are documented there and not repeated below.
+For the **full catalogue**, with every step's pattern and at least five valid Gherkin examples each, see [`steps/`](steps/README.md): 526 steps across 45 category pages, generated from the step definitions themselves. The Drupal and Varbase packs are documented there and not repeated below.
 
 ## Navigation
 
@@ -30,20 +30,21 @@ For the **full catalogue**, with every step's pattern and at least five valid Gh
 
 | Step | Notes |
 | --- | --- |
-| `When I click "Text"` | Finds link/button by visible text |
+| `When I click "Text"` | Finds link/button by visible text, then by accessible name, a menu item, tab or option, then a card link holding the text; clicks the first visible match |
 | `When I click "value" by attr` | Finds by id/class/name/aria/data-test |
 | `When I click "Text" in the "Row" row` | Click inside a table row |
-| `When I press "Submit" button` | Native form submit / role=button |
+| `Then I should (not) see "Text" in the "Row" row` | Waits up to 5 s for a visible row that holds "Row" and reads its visible text (hidden parts left out but the operations of a closed drop button, the source text kept); the `not` form fails when no row holds "Row" |
+| `When I press "Submit" button` | A button by accessible name (aria-label) or text first, then a link, a menu item, tab or option; the first visible match. One that an overlay covers, or that stays hidden, is pressed in the page after 10 s; a hidden one prints a warning |
 
 ## Form fields
 
 | Step | Notes |
 | --- | --- |
-| `When I fill in "Label" with "value"` | Resolves by label / placeholder / name. `with ""` empties the field, in every fill form. A hidden, disabled or read-only field fails after 30 s, saying which |
+| `When I fill in "Label" with "value"` | Resolves by label / placeholder / name. A label that names several fields takes the one that is visible (the others are copies in closed dialogs); two visible ones are an ambiguity it reports. `with ""` empties the field, in every fill form. A hidden, disabled or read-only field fails after 30 s, saying which |
 | `When I fill in "value" for "Label"` | Reverse phrasing |
 | `When I fill in "value" for "selector" by attr` | By attribute |
 | `When I fill in the following:` (table) | Bulk fill |
-| `When I select "Option" from "Label"` | `<select>` by the exact text of its label, its name, its id, or a CSS selector (`#`, `.`, `[`); the option by its text or value |
+| `When I select "Option" from "Label"` | `<select>` by the exact text of its label, its name, its id, or a CSS selector (`#`, `.`, `[`); the option by its text or value. Of several lists with one label, the one visible |
 | `When I additionally select "Option" from "Label"` | Multi-select |
 | `When I check the checkbox "#agree"` | By CSS selector, label, name, id or value |
 | `When I uncheck the checkbox "#agree"` | By CSS selector, label, name, id or value |
@@ -90,8 +91,8 @@ The three read the page the same way: white space collapsed, the text of hidden 
 | --- | --- |
 | `Then I should see the modal` | |
 | `Then I should not see the modal` | |
-| `Then I should see "text" in the modal` | |
-| `Then the modal should contain "text"` | |
+| `Then I should see "text" in the modal` | Reads only the open modal (closed dialogs in the page are not read) and waits up to 10 s for the text to show, or to go in the `not` form |
+| `Then the modal should contain "text"` | The open modal only, letter case included; waits like the step above. `I should see a modal with title "…"` reads the open modal's title the same way |
 | `When I click "OK" in the modal` | Waits up to 10 s for a modal to be open, else fails with "No modal is open"; a button the open modal lacks fails, listing the ones it has |
 | `When I click on "#sel" in the modal` | The selector inside the open modal only; same 10 s wait for an open modal |
 | `When I close the modal` | Close button, else Escape; same 10 s wait for an open modal |
@@ -109,6 +110,7 @@ The three read the page the same way: white space collapsed, the text of hidden 
 "selector" should have class "..."
 I click the "Text" button|link|tab|menuitem|checkbox|radio|option
 the "Text" button should be visible
+the "Text" link should not be visible
 ```
 
 ## Cookies / response / metatag
@@ -246,13 +248,25 @@ Settings (`worldParameters.javascript`):
 | --- | --- | --- | --- |
 | `mode` | `VARBASE_E2E_JS_ERROR_MODE` | `warn` | `warn` / `fail` / `off` |
 | `levels` | `VARBASE_E2E_JS_ERROR_LEVELS` | `['error']` | Console levels to capture (csv when via env: `error,warning`) |
-| `ignore` | `VARBASE_E2E_JS_ERROR_IGNORE` | _none_ | Regex; matching messages dropped before report |
+| `ignore` | `VARBASE_E2E_JS_ERROR_IGNORE` | _none_ | Regex; matching messages dropped before report. A console message is matched as its text and as `<text> @ <address>` |
 | `beforeScenario` | `VARBASE_E2E_JS_ERROR_BEFORE` | `false` | Snapshot pre-existing errors at scenario start |
 | `afterScenario` | `VARBASE_E2E_JS_ERROR_AFTER` | `true` | Report at scenario end |
 
 The explicit step `Then there should be no JavaScript errors` counts errors only — uncaught errors and `console.error`, not the warnings when `warning` is a captured level — always asserts (independent of `mode`) and leaves the errors out of the auto-report so a single error is not announced twice; `Then there should be no JavaScript warnings` does the same for the warnings. What a check did not read is still reported at the end of the scenario.
 
 `Then JavaScript errors should not match "…"` handles the errors it read in the same way: a page with noise it tolerates does not fail the scenario at its end in `fail` mode, only an error that matches the pattern fails it.
+
+A console message keeps the address it came from, and the reports print it after the text. A resource that fails to load logs the same text whatever its address ("Failed to load resource: the server responded with a status of 404 (Not Found)"), so `ignore` and `JavaScript errors should not match "…"` read each console message both as its text and as `<text> @ <address>`. A pattern can then name one resource and leave every other error counted. For example, take a front end whose `index.html` links a favicon (`/vite.svg`) that its build does not ship:
+
+```js
+javascript: {
+  mode: 'fail',
+  // index.html links /vite.svg and the build does not ship it: that one 404, by its address.
+  ignore: '\\(Not Found\\) @ https?://[^/]+/vite\\.svg$',
+}
+```
+
+A pattern that names only the text (`'^Failed to load resource'`) matches as before, for every address.
 
 ## Video recording
 
@@ -367,6 +381,7 @@ This index lists every public step grouped by source file, with one Gherkin exam
 - *^(?:the JSON response should have|the API response should have|the JSON property) "([^"]*)" (?:equal to|should be) (.+)$*  ·  Example: `Then the JSON response should have "name" equal to "John Doe"`
 - *^(?:the JSON response should have property|the API response should contain property) "([^"]*)"$*  ·  Example: `Then the JSON response should have property "id"`
 - *^(?:the JSON response should not have property|the API response should not contain property) "([^"]*)"$*  ·  Example: `Then the JSON response should not have property "password"`
+- *^the JSON property "([^"]*)" should (not )?have a value$*  ·  Example: `Then the JSON property "description" should have a value`
 - *^(?:the response should be valid JSON|the API response should be valid JSON)$*  ·  Example: `Then the response should be valid JSON`
 - *^(?:the response header|the header) "([^"]*)" should (be|contain) "([^"]*)"$*  ·  Example: `Then the response header "Content-Type" should be "application/json; charset=utf-8"`
 - *^print API response$*  ·  Example: `Then print API response`
@@ -782,7 +797,7 @@ Local and session storage belong to the site of the page, so their steps need a 
 - *^"([^"]*)" should have attribute "([^"]*)" with value "([^"]*)"(?: within (\d+) seconds?)?$*  ·  Example: `Then "#tab-1" should have attribute "aria-selected" with value "true"`
 - *^"([^"]*)" should have class "([^"]*)"(?: within (\d+) seconds?)?$*  ·  Example: `Then "#tab-1" should have class "is-active"`
 - *^(I |we )*click the "([^"]*)" (button|link|tab|menuitem|checkbox|radio|option)$*  ·  Example: `When I click the "Sign in" button`
-- *^the "([^"]*)" (button|link|tab|menuitem|checkbox|radio|option) should be visible(?: within (\d+) seconds?)?$*  ·  Example: `Then the "Save changes" button should be visible`
+- *^the "([^"]*)" (button|link|tab|menuitem|checkbox|radio|option) should (not )?be visible(?: within (\d+) seconds?)?$*  ·  Example: `Then the "Save changes" button should be visible`
 
 ### xml.steps.js
 

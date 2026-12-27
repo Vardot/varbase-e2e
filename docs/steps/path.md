@@ -151,7 +151,14 @@ Then current url should not have the "debug" parameter with the "true" value
 
 ## 7. Given the basic authentication with the username "admin" and the password "secret"
 
-Re-open the browser context with HTTP basic-auth credentials.
+Sign in with HTTP basic authentication: the browser answers the site's
+sign-in challenge with these credentials from here on.
+
+The scenario's browser context is kept, with everything it holds: the
+cookies and storage of earlier steps, a running video recording, the
+request log, JavaScript-error capture and the smart waits. The credentials
+go only to the origin of the launch URL (`worldParameters.launchUrl`), so a
+sign-in challenge from another host does not get them.
 
 **Keyword**: `Given`
 

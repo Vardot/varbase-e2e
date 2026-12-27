@@ -52,12 +52,13 @@ Single job `build` on `ubuntu-latest`, 45-minute limit:
 19. `npm run test:js-error-addresses` — runs pages that miss an image and checks that `javascript.ignore` and `JavaScript errors should not match` can name one resource by its address, that a page missing another resource still fails with its address in the report, and that a pattern on the text matches as before (it serves its own pages).
 20. `npm run test:api-set-header` — a project's own step calls `api.setHeader(name, value)` of `api.steps.js`, and the next requests of the API steps carry the header: placeholders replaced, one header per name in any letter case, `null` removing it, gone in the next scenario (it serves its own answers).
 21. `npm run test:redaction` — a page logs console errors that carry a secret query parameter, an `Authorization` value and a parameter the project names, and a failure happens on a page whose address holds a secret path segment: none of them reaches the output or the JSON report, and the entries are still reported (it serves its own pages).
-22. `npm start &` — backgrounds the fixture server.
-23. Waits until the server answers on port 8080 (30 seconds at most).
-24. `npm run test:must-fail` — runs the scenarios of `tests/must-fail/`, which must fail, and checks that each fails at its last step with the message it announces, the address of the page and a hint.
-25. `npm test`.
-26. `npm run test:scaffold` — scaffolds a new project, runs its first `npm test` and one feature named on the command line (see the notes below).
-27. `actions/upload-artifact@v7` — uploads the report, screenshots and videos, on success and on failure.
+22. `npm run test:api-raw-body` — sends malformed JSON and a JSON string under `application/json` from the API steps and the short-form REST steps, and checks that the server receives them as written; an object body still goes out as JSON, and a text with no `Content-Type` as a form body (it serves its own answers).
+23. `npm start &` — backgrounds the fixture server.
+24. Waits until the server answers on port 8080 (30 seconds at most).
+25. `npm run test:must-fail` — runs the scenarios of `tests/must-fail/`, which must fail, and checks that each fails at its last step with the message it announces, the address of the page and a hint.
+26. `npm test`.
+27. `npm run test:scaffold` — scaffolds a new project, runs its first `npm test` and one feature named on the command line (see the notes below).
+28. `actions/upload-artifact@v7` — uploads the report, screenshots and videos, on success and on failure.
 
 `FORCE_COLOR=1` is set on the job so cucumber-js v10 emits ANSI colours.
 

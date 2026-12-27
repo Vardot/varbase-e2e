@@ -57,6 +57,7 @@ suite — nearly every bundled feature loads a static fixture from `examples/`.
 | `npm run test:js-error-addresses` | The JavaScript-error capture keeps the address of each console message: `ignore` and the pattern step can name one resource, the report prints the address, a pattern on the text matches as before. |
 | `npm run test:api-set-header` | `api.setHeader(name, value)` of `api.steps.js`: a project's own step sets a header of the API steps' requests, one per name in any letter case, gone in the next scenario. |
 | `npm run test:redaction` | Secrets stay out of the output and the JSON report: secret query parameters, `Authorization` values, and what `javascript.redact` names. |
+| `npm run test:api-raw-body` | A text request body goes out as written, malformed JSON too; an object as JSON, a text with no `Content-Type` as a form body. |
 | `npm run generate-reports` | HTML (+ optional PDF) report from `tests/reports/cucumber_report.json`. |
 
 Targeting a subset:

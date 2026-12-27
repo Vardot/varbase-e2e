@@ -452,8 +452,10 @@ When(/^(?:I |we )?send a ([A-Z]+) request to "([^"]+)" with body:$/, async funct
   // Parse JSON if the body looks like JSON, otherwise send as string
   let requestData = body;
   try {
-    // Check if it's JSON by trying to parse it
-    requestData = JSON.parse(body);
+    // Check if it's JSON by trying to parse it. A JSON string ("abc") stays
+    // as written: parsed, it would lose its quotes.
+    const parsed = JSON.parse(body);
+    requestData = typeof parsed === 'string' ? body : parsed;
   } catch (error) {
     // If parsing fails, use the raw string
     requestData = body;

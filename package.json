@@ -41,6 +41,7 @@
     "test:js-error-addresses": "node tests/check-javascript-error-addresses.js",
     "test:api-set-header": "node tests/check-api-set-header.js",
     "test:redaction": "node tests/check-redaction.js",
+    "test:api-raw-body": "node tests/check-api-raw-body.js",
     "test:fast": "SLOW_MO=0 cucumber-js --config cucumber.js",
     "test:assets": "node tests/check-assets.js",
     "test:examples": "node tests/check-examples.js",

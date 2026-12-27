@@ -116,6 +116,9 @@ jobs:
       - name: Check that secrets stay out of the output and the reports
         run: npm run test:redaction
 
+      - name: Check that a text request body goes out as written
+        run: npm run test:api-raw-body
+
       - name: Start virtual server
         run: npm start &
 
